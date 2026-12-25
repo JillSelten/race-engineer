@@ -43,7 +43,7 @@ nav button { background: none; border: 0; border-bottom: 3px solid transparent; 
 nav button[aria-selected=true] { color: var(--ink); font-weight: 600; border-color: currentColor; }
 #link { margin-left: auto; color: var(--muted); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 header .plain { white-space: nowrap; }
-#overlay[aria-pressed=true] { background: var(--board); border-color: var(--board); color: var(--chalk); }
+header [aria-pressed=true] { background: var(--board); border-color: var(--board); color: var(--chalk); }
 .notices { display: grid; gap: 4px; color: var(--muted); }
 .notices:empty { display: none; }
 
@@ -275,6 +275,7 @@ dialog::backdrop { background: rgb(8 20 32 / .5); }
   <span id="link">Starting</span>
   <button class="plain" id="stop-demo" hidden>Stop demo</button>
   <button class="plain" id="overlay" aria-pressed="false" title="A small board on top of your game">Overlay</button>
+  <button class="plain" id="radar" aria-pressed="false" title="A car radar on top of your game">Radar</button>
   <button class="plain" id="open-settings">Settings</button>
 </header>
 <div class="notices" role="status"></div>
@@ -390,7 +391,11 @@ dialog::backdrop { background: rgb(8 20 32 / .5); }
       <div class="field"><label for="s-units">Units</label><select id="s-units" data-set="units">
         <option value="metric">km/h and °C</option><option value="imperial">mph and °F</option></select></div>
       <label class="tick" style="margin-top:12px"><input type="checkbox" data-set="overlay">Show a small board on top of the game</label>
-      <p class="note">Drag it where you want it. If you can't see it in the game, set the game to windowed or borderless.</p>
+      <label class="tick"><input type="checkbox" data-set="radar">Show a car radar on top of the game</label>
+      <div class="field"><label for="s-radar">Radar size</label><select id="s-radar" data-set="radar_size">
+        <option value="small">Small</option><option value="normal">Normal</option><option value="large">Large</option></select></div>
+      <p class="note">The car behind you is green at a safe distance, orange within a second and red when it's right there. Cars in front are grey.</p>
+      <p class="note">Drag the board and the radar where you want them. If you can't see them in the game, set the game to windowed or borderless.</p>
     </section>
     <section><h3>Voice</h3>
       <div class="field"><label for="s-language">Language</label><select id="s-language" data-set="language"></select></div>
@@ -836,7 +841,7 @@ async function poll() {
     }
     if (driver) {
       if (units !== s.units) { units = s.units; reviewShown = recordsShown = ""; }
-      $("overlay").setAttribute("aria-pressed", s.overlay);
+      $("overlay").setAttribute("aria-pressed", s.overlay); $("radar").setAttribute("aria-pressed", s.radar);
       document.documentElement.dataset.look = s.look;
       showRace(s); showRadio(s.radio); showStyle(s.style);
       const r = s.race, where = r ? [r.game, r.track].filter(Boolean).join(", ") : "";
@@ -947,7 +952,7 @@ window.addEventListener("pywebviewready", () => {
   $("open-settings").onclick = async () => { await fillSettings(); $("settings").showModal(); $("settings-body").scrollTop = 0; };
   $("close-settings").onclick = () => $("settings").close(); $("sign-out").onclick = () => api.sign_out();
   $("preview").onclick = () => api.preview(); $("save-picture").onclick = savePicture;
-  $("overlay").onclick = () => api.change("overlay", $("overlay").getAttribute("aria-pressed") !== "true");
+  for (const board of ["overlay", "radar"]) $(board).onclick = () => api.change(board, $(board).getAttribute("aria-pressed") !== "true");
   $("find-update").onclick = () => findUpdate(false); $("update-go").onclick = installUpdate;
   $("update-later").onclick = () => $("update").close(); $("update").oncancel = e => { if ($("update-go").disabled) e.preventDefault(); };
   $("session").onchange = () => { current = $("session").value; choice = "race"; loadReview(); };

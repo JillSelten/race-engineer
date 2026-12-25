@@ -86,10 +86,36 @@ class Speaker:
         self.speaking = False
         self.status = "Loading the voice"           # empty once ready
         self.kokoro = None
+        self.shouts, self.ready, self.due = [], {}, None      # short calls, their sound, and the one to say right now
+        self.making = threading.Lock()              # one sentence at a time
         threading.Thread(target=self._run, daemon=True).start()
 
     def say(self, text, priority=1, ttl=12.0):
         self.queue.put((priority, next(self.order), time.monotonic() + ttl, text))
+
+    def shout(self, text):
+        """For what can't wait, like a car beside you. It cuts in on a longer sentence, and is dropped if it's a second late.
+
+        Only for texts in self.shouts, because those are made beforehand."""
+        self.due = time.monotonic() + 1, text
+        self.queue.put((-1, next(self.order), 0, None))      # wakes it up if nothing is being said
+
+    def _shout(self, out):
+        due, self.due = self.due, None
+        if due and time.monotonic() <= due[0] and not self.hold.is_set():
+            audio = self.ready.get(self._key(due[1]))
+            if audio is not None:
+                self._write(out, np.concatenate([audio, np.zeros(2400, "float32")]))
+
+    def _key(self, text):
+        return self.settings["name"], self.settings["speed"], text
+
+    def _write(self, out, audio):
+        out.write((audio * self.settings["volume"]).astype("float32").reshape(-1, 1))
+
+    def _open(self):
+        import sounddevice as sd
+        return sd.OutputStream(samplerate=VOICE_RATE, channels=1, dtype="float32", device=_device(self.settings["output"], "output"))
 
     def _set_status(self, text):
         self.status = text
@@ -113,10 +139,23 @@ class Speaker:
     def _run(self):
         self._load()
         while True:
-            _, _, expires, text = self.queue.get()
-            while self.hold.is_set():
+            missing = next((t for t in self.shouts if self._key(t) not in self.ready), None) if self.kokoro else None
+            try:
+                _, _, expires, text = self.queue.get(timeout=0.01 if missing else 0.5)
+            except queue.Empty:
+                if missing:                             # nothing to say, so get the next short call ready
+                    self.ready[self._key(missing)] = self._prepare(missing)
+                continue
+            while text and self.hold.is_set():
                 time.sleep(0.05)
-            if time.monotonic() <= expires:
+            if not text:
+                if self.due and self.kokoro and self.settings["volume"] > 0:
+                    try:
+                        with self._open() as out:
+                            self._shout(out)
+                    except Exception as e:
+                        print(f"[voice] {e!r}")
+            elif time.monotonic() <= expires:
                 self.on_say(text)
                 if self.kokoro and self.settings["volume"] > 0:
                     self.speaking = True
@@ -130,11 +169,18 @@ class Speaker:
 
     def synthesize(self, sentence):
         voice = self.settings["name"]
-        return self.kokoro.create(sentence, voice=voice, speed=self.settings["speed"], lang=SPEAKS[voice[0]][1])
+        with self.making:
+            return self.kokoro.create(sentence, voice=voice, speed=self.settings["speed"], lang=SPEAKS[voice[0]][1])
+
+    def _prepare(self, text):
+        try:
+            return self.synthesize(text)[0]
+        except Exception as e:
+            print(f"[voice] {text} {e!r}")
+            return None
 
     def _play(self, text):
         """Play the first sentence while the next one is still being generated."""
-        import sounddevice as sd
         sentences = [s for s in re.split(r"(?<=[.!?])\s+", spoken(text, SPEAKS[self.settings["name"][0]][0])) if s]
         ready = queue.Queue()
 
@@ -149,18 +195,30 @@ class Speaker:
         threading.Thread(target=generate, daemon=True).start()
         style = self.settings["radio"]
         lead = BEEP if style != "off" else np.zeros(0, "float32")
-        with sd.OutputStream(samplerate=VOICE_RATE, channels=1, dtype="float32",
-                             device=_device(self.settings["output"], "output")) as out:
-            while (item := ready.get()) is not None:
+        with self._open() as out:
+            while True:
+                try:
+                    item = ready.get(timeout=0.02)
+                except queue.Empty:
+                    self._shout(out)
+                    continue
+                if item is None:
+                    break
                 if isinstance(item, Exception):
                     raise item
                 voice = radio_tone(item[0]) if style == "radio" else item[0]
-                audio = np.concatenate([lead, voice, np.zeros(3600, "float32")]) * self.settings["volume"]
+                audio = np.concatenate([lead, voice, np.zeros(3600, "float32")])
+                quiet, waited = 0.15 * float(np.abs(audio).max()), 0
                 lead = lead[:0]                         # only before the first sentence
                 for i in range(0, len(audio), 1200):
                     if self.hold.is_set():          # driver started talking, so stop
                         return
-                    out.write(audio[i:i + 1200].astype("float32").reshape(-1, 1))
+                    if self.due:                    # cut in between two words, or anyway after a quarter of a second
+                        waited += 1
+                        if waited > 5 or np.abs(audio[i:i + 1200]).max() < quiet:
+                            self._shout(out)
+                            waited = 0
+                    self._write(out, audio[i:i + 1200])
         self.status = ""
 
 

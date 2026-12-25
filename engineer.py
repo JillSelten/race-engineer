@@ -1,5 +1,6 @@
 """Decides what the engineer says without being asked, and works out fuel and tyre strategy."""
 import math
+import re
 from collections import deque
 from dataclasses import dataclass, replace
 from statistics import median
@@ -8,6 +9,7 @@ URGENT, NORMAL, CHAT = 0, 1, 2
 TIMED = ("qualifying", "time trial")        # sessions that are all about one lap
 SLOW_LAP = 1.07                             # this much slower than your best is a cool-down lap or a spin
 TOPICS = {"laps": "Lap and sector times, time left", "position": "Places won and lost", "gaps": "Cars close to you",
+          "spotter": "Car left, car right and fast cars behind you",
           "fuel": "Fuel", "pit": "Pit window and box calls", "tyres": "Tyres", "weather": "Weather", "flags": "Flags and safety cars",
           "damage": "Damage and penalties", "news": "Race news, like fastest laps",
           "setup": "Setup ideas and reviews"}
@@ -19,6 +21,15 @@ class Call:
     priority: int = NORMAL
     ttl: float = 12.0        # seconds before it's too old to be worth saying
     topic: str = ""          # one of TOPICS, or empty for things that are always said
+
+
+def driver_name(car):
+    """A name worth saying out loud. Nothing for "Player", "unknown" or a name with numbers in it."""
+    name = (car or {}).get("name", "")
+    letters = re.sub(r"[ .'-]", "", name)
+    if not letters.isalpha() or name.lower() in ("player", "unknown"):
+        return ""
+    return name.title() if name.isupper() else name
 
 
 def tidy(number):
@@ -77,6 +88,7 @@ class Engineer:
         self.box_lap = 0                            # the lap we told you to come in on
         self.position_said = snap.position if snap else 0
         self.position_since = None
+        self.rivals = '', ''                        # the drivers ahead and behind you, before a place changed
         self.said = {}
         self.clock_out = 0                          # the lap you were on when the time ran out
 
@@ -444,11 +456,17 @@ class Engineer:
             if snap.position == self.position_said or not snap.position:
                 self.position_since = None
             elif self.position_since is None or snap.position != p.position:
+                if self.position_since is None:
+                    self.rivals = driver_name(p.car_ahead), driver_name(p.car_behind)      # who was around you before
                 self.position_since = now
             elif now - self.position_since > (2 if race else 8):
                 gained = snap.position < self.position_said
                 text = f"Good job, that's P{snap.position}." if gained else f"We've dropped to P{snap.position}."
                 extra = "" if gained else "Head down." if race else drop_zone(snap)
+                # Only with a name if you really swapped places, and it's not that someone else stopped.
+                rival = self.rivals[0 if gained else 1]
+                if race and rival and rival == driver_name(snap.car_behind if gained else snap.car_ahead):
+                    text = f"You're past {rival}. {text}" if gained else f"{rival} got past you. {text}"
                 calls.append(Call(f"{text} {extra}".strip(), topic="position"))
                 self.position_said, self.position_since = snap.position, None
         if race:

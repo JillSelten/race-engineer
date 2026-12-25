@@ -22,6 +22,7 @@ from games import GAMES, sources
 from language import ENGLISH_NAMES, LANGUAGES, command, translate
 from records import Records
 from review import Recorder, brief, review, title
+from spotter import SHOUTS, Spotter
 from style import Style
 from telemetry import ACSource, DriveSample, F1Source
 from voice import (DEVICES, RADIO, RATE, VOICES, Ears, Speaker, binding_down, binding_name, guess_device,
@@ -29,6 +30,7 @@ from voice import (DEVICES, RADIO, RATE, VOICES, Ears, Speaker, binding_down, bi
 
 HERE = Path(__file__).parent
 OVERLAY = (430, 142)        # size of the small board on top of the game
+BOARDS = "overlay", "radar"  # what can be on top of the game: the small board and the car radar
 PREVIEW = "Radio check. Box this lap for softs, you're doing a great job."
 
 
@@ -47,8 +49,9 @@ class App:
         self.asking = threading.Lock()
         self.ears_status = "Getting the microphone ready"
         self.listening = self.button_held = self.typing = self.learning = False
-        self.driver = self.name = self.overlay = None
-        self.overlay_moved = 0
+        self.driver = self.name = None
+        self.boards, self.board_moved = {}, 0
+        self.spotter = Spotter()
         self._clear()
 
     def _clear(self):
@@ -64,6 +67,7 @@ class App:
         self.snap, self.plan, self.live = None, {}, False
         self.setup_told = self.finished_at = None
         self.engineer.reset(None)
+        self.spotter.reset()
         self.brain.history.clear()
         with self.radio_lock:
             self.radio.clear()
@@ -93,7 +97,11 @@ class App:
             first = name.split()[0]
             self.engineer.name = first if first.isalpha() else ""
         self.brain.connect()
-        self.show_overlay()
+        self.prepare_shouts()
+        self.show_boards()
+
+    def prepare_shouts(self):
+        self.speaker.shouts = [translate(text, self.cfg["language"]) for text in SHOUTS]
 
     def sign_out(self):
         with self.lock:
@@ -101,7 +109,7 @@ class App:
                 self.demo_stop.set()
             self.driver = self.name = None
             self._clear()
-        self.show_overlay()
+        self.show_boards()
 
     def _records(self, path):
         first_time, records = not path.exists(), Records(path)
@@ -111,33 +119,43 @@ class App:
                     records.add(session, lap)
         return records
 
-    # ---- the small board on top of the game
+    # ---- the small board and the radar on top of the game
 
-    def show_overlay(self):
-        if not self.overlay:
+    def show_boards(self):
+        for name in self.boards:
+            self.show_board(name)
+
+    def show_board(self, name):
+        if name not in self.boards:
             return
-        if self.driver and self.cfg["overlay"]:
+        board, shown = self.boards[name], bool(self.driver and self.cfg[name])
+        if shown:
             import webview
-            at = self.cfg["overlay_at"]
+            at = self.cfg[name + "_at"]
             seen = at and any(s.x <= at[0] + 40 < s.x + s.width and s.y <= at[1] + 20 < s.y + s.height for s in webview.screens)
             if not seen:                             # the first time, or that screen isn't connected any more
-                main_screen = webview.screens[0]
-                at = main_screen.x + (main_screen.width - OVERLAY[0]) // 2, main_screen.y + 16
-            self.overlay.move(*at)
+                screen = webview.screens[0]
+                at = (screen.x + (screen.width - OVERLAY[0]) // 2, screen.y + 16) if name == "overlay" else \
+                     (screen.x + screen.width - settings.RADAR["large"][0] - 40, screen.y + screen.height // 3)
+            if name == "radar":
+                board.resize(*settings.RADAR[self.cfg["radar_size"]])
+            board.move(*at)
         from System import Action
-        window, shown = self.overlay.native, bool(self.driver and self.cfg["overlay"])
+        window = board.native
 
         def switch():
-            window.Visible = shown                   # overlay.show() would also take the focus away from the game
             handle, user32 = window.Handle.ToInt32(), ctypes.windll.user32
+            if name == "radar":
+                window.Opacity = 0.85                # so you can still see the track behind it
             # Out of the taskbar and Alt+Tab, and a click on it doesn't take the focus either.
             user32.SetWindowLongW(handle, -20, user32.GetWindowLongW(handle, -20) | 0x80 | 0x8000000)
+            user32.ShowWindow(handle, 4 if shown else 0)       # 4 shows it without taking the focus away from the game
         window.Invoke(Action(switch))
 
-    def overlay_at(self, x, y):
-        before = self.cfg["overlay_at"] or (-9999, -9999)
-        if self.overlay and self.driver and self.cfg["overlay"] and max(abs(x - before[0]), abs(y - before[1])) > 2:
-            self.cfg["overlay_at"], self.overlay_moved = [int(x), int(y)], time.monotonic()
+    def board_at(self, name, x, y):
+        before = self.cfg[name + "_at"] or (-9999, -9999)
+        if name in self.boards and self.driver and self.cfg[name] and max(abs(x - before[0]), abs(y - before[1])) > 2:
+            self.cfg[name + "_at"], self.board_moved = [int(x), int(y)], time.monotonic()
 
     # ---- questions
 
@@ -248,6 +266,9 @@ class App:
             self.demo_stop, self.style, self.recorder = None, self.my_style, self.my_recorder
             self.report, self.snap, self.plan = self._report(), None, {}
             self.brief = self._brief()
+        shout = self.spotter.update(snap) if snap else self.spotter.reset()
+        if shout and self.cfg["topics"]["spotter"]:      # also when your engineer has to be quiet
+            self.speaker.shout(translate(shout, self.cfg["language"]))
         for p in points:
             if self.recorder.feed(p):
                 if self.recorder is self.my_recorder and self.recorder.session["track"]:     # no name, no record
@@ -392,10 +413,12 @@ class Api:
         problem = self._problem or (app.f1.decoder.problem if app.f1 else "") or next((s.problem for s in app.sources if s.problem), "")
         game = app.cfg["game"]
         quiet = 'Your engineer is quiet. Say "talk to me" to hear everything again.' if app.quiet else ""
+        blind = f"The radar stays empty, because {s.game} doesn't share where the other cars are." \
+            if s and app.live and app.driver and app.cfg["radar"] and "radar" in s.missing else ""
         out = {"driver": app.name, "updating": self._updating,
-               "notices": [n for n in (problem, app.speaker.status, app.ears_status, quiet) if n]}
-        if app.overlay_moved and time.monotonic() - app.overlay_moved > 1:
-            app.overlay_moved = 0
+               "notices": [n for n in (problem, app.speaker.status, app.ears_status, quiet, blind) if n]}
+        if app.board_moved and time.monotonic() - app.board_moved > 1:
+            app.board_moved = 0
             self._save()
         if not app.driver:
             return out
@@ -428,9 +451,14 @@ class Api:
                 "listening": app.listening, "style": app.report,
                 "talk": binding_name(app.cfg["push_to_talk"], app.cfg["drive_with"]),
                 "review": [app.review_version, current["id"] if current and current["laps"] else None],
-                "look": app.cfg["look"], "overlay": app.cfg["overlay"], "units": app.cfg["units"], "can_demo": app.f1 is not None,
+                "look": app.cfg["look"], "overlay": app.cfg["overlay"], "radar": app.cfg["radar"], "units": app.cfg["units"], "can_demo": app.f1 is not None,
                 "start": {"auto": "your game", "f1": "F1"}.get(game, GAMES[game][0]),
                 "how": "F1 and a few other games need a setting turned on first. You can find it under Settings, Game." if game == "auto" else GAMES[game][1]}
+
+    def radar(self):
+        app, s = self._app, self._app.snap
+        live = bool(app.live and s)
+        return {"live": live, "blind": live and "radar" in s.missing, "cars": app.spotter.cars if live else []}
 
     def ask(self, text):
         if self._app.driver and text.strip():
@@ -498,8 +526,10 @@ class Api:
         elif name == "drive_with":
             with self._app.lock:
                 self._app.report = self._app._report()
-        elif name == "overlay":
-            self._app.show_overlay()
+        elif name in ("overlay", "radar", "radar_size"):
+            self._app.show_board(name.partition("_")[0])
+        elif name == "language":
+            self._app.prepare_shouts()
         self._save()
 
     def _save(self):
@@ -554,20 +584,28 @@ def pictures():
 
 
 def open_windows(app, api, title="Race Engineer"):
-    """The app itself and the overlay, which is the same page with only the board showing."""
+    """The app itself, the overlay, which is the same page with only the board showing, and the radar."""
     import webview
     page = (HERE / "ui.html").read_text(encoding="utf-8")
     window = api._window = webview.create_window(title, html=page, js_api=api, width=1240, height=860, min_size=(900, 660))
-    overlay = webview.create_window(title + " overlay", html=page.replace("<html ", "<html data-overlay ", 1), js_api=api,
-                                    width=OVERLAY[0], height=OVERLAY[1], min_size=OVERLAY, resizable=False, hidden=True, frameless=True,
-                                    on_top=True, focus=False, background_color="#174a76")
+    pages = page.replace("<html ", "<html data-overlay ", 1), (HERE / "radar.html").read_text(encoding="utf-8")
+    boards = []
+    for name, html, size, colour in zip(BOARDS, pages, (OVERLAY, settings.RADAR["normal"]), ("#174a76", "#101b26")):
+        board = webview.create_window(f"{title} {name}", html=html, js_api=api, width=size[0], height=size[1],
+                                      min_size=OVERLAY if name == "overlay" else (100, 100), resizable=False, hidden=True, frameless=True,
+                                      on_top=True, focus=False, background_color=colour)
 
-    def ready():
-        app.overlay = overlay
-        app.show_overlay()
-    overlay.events.loaded += ready
-    overlay.events.moved += app.overlay_at
-    window.events.closed += lambda: overlay.destroy()
+        def ready(name=name, board=board):
+            app.boards[name] = board
+            app.show_board(name)
+        board.events.loaded += ready
+        board.events.moved += lambda x, y, name=name: app.board_at(name, x, y)
+        boards.append(board)
+
+    def close():
+        for board in boards:
+            board.destroy()
+    window.events.closed += close
     return window
 
 

@@ -15,6 +15,10 @@ and more. Windows only.
   you beat your record.
 - **Overlay:** a small board on top of the game with your position, times and the last message. Press Overlay in the app and drag
   it where you like. It only shows when the game runs windowed or borderless.
+- **Car radar:** a small picture on top of the game with your car and the ones around you. Whoever chases you is green at a safe
+  distance, orange within a second and red when they're right there. Press Radar in the app and drag it where you like.
+- **Spotter:** "car left", "car right", "three wide" and "clear", a warning when a fast car comes up behind you, and who you passed
+  or who passed you. These short calls cut in on whatever your engineer is saying. The names need a game that shares them.
 - **Pit stops (F1):** the game's own pit window, "box, box" on the right lap and again before the pit entry, where you'd come out,
   how long the stop took, and penalties you still have to serve. So you can silence the game's own engineer. In other games you hear
   what they share, like RaceRoom's pit window.
@@ -44,20 +48,20 @@ The app finds the running game by itself. Only Gran Turismo 7 has to be chosen i
 |---|---|---|
 | F1 24, F1 25 | Settings > Telemetry Settings: UDP Telemetry on, IP 127.0.0.1, port 20777, format 2024, 2025 or 2026 | |
 | F1 2020 to F1 23 | The same, with the format of that year | Setups. Gaps are worked out from where the cars are |
-| Assetto Corsa | Nothing | Gaps, forecast |
+| Assetto Corsa | Nothing | Gaps, forecast, other cars |
 | Assetto Corsa Competizione | Nothing | Gaps, tyre wear |
 | Assetto Corsa EVO | Nothing | Tyre wear, forecast |
 | RaceRoom | Nothing | Forecast |
-| iRacing | Nothing | Tyre wear, damage, forecast, your place on the map |
+| iRacing | Nothing | Tyre wear, damage, forecast, places on the map. The radar only knows left, right and how far ahead or behind |
 | Le Mans Ultimate | Settings > Gameplay: Enable Plugins on, then restart the game | Forecast |
 | rFactor 2 | Install the free [Shared Memory Map Plugin](https://github.com/TheIronWolfModding/rF2SharedMemoryMapPlugin) | Forecast |
 | Automobilista 2, Project CARS 2 | Options > System: Shared Memory on "Project CARS 2" | Forecast |
-| Forza Motorsport, Forza Horizon | Data Out on, IP 127.0.0.1, port 20777 | Gaps, damage, forecast, race length. Horizon also tyre wear and fuel |
-| Gran Turismo 7 | PlayStation on the same network. Let the app through the Windows firewall if it asks | Gaps, tyre wear, damage, forecast, track names, your position during the race |
-| DiRT Rally, DiRT 4, GRID | See below | Gaps, tyres, fuel, damage, forecast |
+| Forza Motorsport, Forza Horizon | Data Out on, IP 127.0.0.1, port 20777 | Gaps, damage, forecast, race length, other cars. Horizon also tyre wear and fuel |
+| Gran Turismo 7 | PlayStation on the same network. Let the app through the Windows firewall if it asks | Gaps, tyre wear, damage, forecast, track names, your position during the race, other cars |
+| DiRT Rally, DiRT 4, GRID | See below | Gaps, tyres, fuel, damage, forecast, other cars |
 
 Forza and Gran Turismo 7 don't say how far round the lap you are. The app learns that on your first full lap, so coaching and reviews
-start after it. Without gaps, wear or a forecast your engineer says so when you ask, and never guesses.
+start after it. The radar and the spotter need a game that shares where the other cars are. Without gaps, wear or a forecast your engineer says so when you ask, and never guesses.
 
 For DiRT and GRID, open `Documents\My Games\<the game>\hardwaresettings\hardware_settings_config.xml` while the game is closed and
 change the `udp` line to:
@@ -100,7 +104,7 @@ To run without installing, install [Python 3.13](https://www.python.org/download
 
 To release a new version: raise `VERSION` in `updates.py`, run the tests and `build.ps1`, commit and push, then
 
-    gh release create v1.3 dist/RaceEngineerSetup.exe --title "Race Engineer 1.3" --notes "What's new"
+    gh release create v1.4 dist/RaceEngineerSetup.exe --title "Race Engineer 1.4" --notes "What's new"
 
 Every installed app offers that release at its next start. The app checks the download against the SHA-256 that GitHub shows for it.
 

@@ -2,6 +2,9 @@
 
 Each game has a table of the values we need and where they are, taken from the game's own published data format.
 A game that doesn't share something says so in `missing`, so the engineer never makes it up.
+
+Every place is turned into a map seen from above: x to the right, y down. Some games count the other way up, those get a minus.
+Which way a car points (its nose) follows CrewChief's rules for left and right, checked against the game's own description where it has one.
 """
 import ctypes
 import math
@@ -15,7 +18,7 @@ from types import SimpleNamespace
 
 import numpy as np
 
-from telemetry import Point, Snapshot, read_shared
+from telemetry import SIGHT, Near, Point, Snapshot, around, read_shared
 
 # What the driver can choose, and what they have to do in the game first.
 GAMES = {
@@ -123,6 +126,7 @@ class Source:
         self.samples = deque(maxlen=400)
         self.uid = self.stamp = None
         self.changed = 0.0
+        self.before, self.way = None, 3                 # your last place, and whether you drive the way your nose points
         self._fresh()
 
     def _fresh(self):
@@ -144,7 +148,8 @@ class Source:
         return self._done(now, **seen) if seen else None
 
     def _done(self, now, *, session, uid, lap, fraction, lap_ms, speed, throttle, brake, in_pit=False, place=(None, None), sector=0,
-              length=0.0, stamp=None, last_lap_ms=0, track="", position=0, tyre="", lap_invalid=False, safety_car="", game="", **more):
+              length=0.0, stamp=None, last_lap_ms=0, track="", position=0, tyre="", lap_invalid=False, safety_car="", game="",
+              up=0.0, nose=None, others=(), near=None, spot=None, clock=None, **more):
         """Fills in what no game says itself, and makes the Snapshot and the Point."""
         if stamp is not None:                           # some games leave their last values behind
             if stamp != self.stamp:
@@ -176,6 +181,8 @@ class Source:
             length = self.metres / self.part if self.part > 0.3 else 0.0
         self.fraction, self.seen_at = fraction, now
         fraction -= self.grid                           # like F1: before the first line is less than nothing
+        if nose:
+            near = self._look_around(place, up, nose, others)
         lap_type = "out lap" if self.out and not in_pit and not race else ""
         note = "pit stop" if in_pit else "safety car" if safety_car else "not valid" if lap_invalid else lap_type
         game = game or self.name
@@ -187,19 +194,29 @@ class Source:
             "game": game, "session_id": uid, "session": session, "track": track, "lap": lap, "lap_fraction": share(fraction),
             "position": position, "last_lap_ms": last_lap_ms, "lap_invalid": lap_invalid, "in_pit": in_pit, "tyre": tyre,
             "safety_car": safety_car, "lap_type": lap_type, "fuel_unit": "litres", "missing": self.missing, "pit_stops": self.stops,
-            "pit_stop_ms": round(1000 * self.stood), **more})
+            "pit_stop_ms": round(1000 * self.stood), "clock": now if clock is None else clock, "speed": speed,
+            "place": spot or place if near is not None else None, "near": near, **more})
+
+    def _look_around(self, place, up, nose, others):
+        """Left and right are certain. Front and back are checked against the way you drive, so a mistake there corrects itself."""
+        near = around((*place, up), nose, others)
+        dx, dy = (place[0] - self.before[0], place[1] - self.before[1]) if self.before else (0, 0)
+        self.before, along, size = place, dx * nose[0] + dy * nose[1], math.hypot(dx, dy) * math.hypot(*nose)
+        if math.hypot(dx, dy) > 0.5 and abs(along) > 0.9 * size:
+            self.way = max(-20, min(20, self.way + (1 if along > 0 else -1)))
+        return near if self.way > 0 else tuple(car._replace(ahead=-car.ahead) for car in near)
 
 
 # ---------------------------------------------------------------- RaceRoom
 
 R3E = Table("""
-major 0i  cars_at 8i  car_size 12i  paused 20i  menus 24i  replay 28i  place 56d*3  track 600s*64  layout 664s*64  length 736f
+major 0i  cars_at 8i  car_size 12i  paused 20i  menus 24i  replay 28i  clock 48d  place 56d*3  track 600s*64  layout 664s*64  length 736f
 session 780i  iteration 784i  format 788i  laps 812i  left 820f  window 836i  window_to 844i  in_pit 848i  stops 920i  yellow 932i
 blue 964i  black 968i  position 988i  finish 996i  drive_through 1004f  stop_go 1008f  completed 1028i  valid 1032i  sector 1036i
 fraction 1044f  leader_best 1048f  best 1068f  last 1084f  now 1100f  ahead 1124f  behind 1128f  model 1268i  control 1388i
-speed 1392f  fuel 1456f  throttle 1500f  brake 1508f  wear 1680f*4  temp0 1744f*3  temp1 1768f*3  temp2 1792f*3
+speed 1392f  yaw 1432f  fuel 1456f  throttle 1500f  brake 1508f  wear 1680f*4  temp0 1744f*3  temp1 1768f*3  temp2 1792f*3
 temp3 1816f*3  tyre 1848i  engine 1984f  gearbox 1988f  aero 1992f  suspension 1996f  cars 2008i""")
-R3E_CAR = Table("name 0s*64  place 132i")
+R3E_CAR = Table("name 0s*64  id 92i  finish 128i  place 132i  spot 148f*3  in_pit 224i")
 
 
 class RaceRoom(Source):
@@ -222,17 +239,20 @@ class RaceRoom(Source):
             return None
         session, by_laps = self.SESSIONS[s.session], s.format == 1
         race = session == "race"
-        near = {}
-        for i in range(max(0, min(s.cars, 128)) if race else 0):
+        near, others = {}, []
+        for i in range(max(0, min(s.cars, 128))):
             car = R3E_CAR.read(data, 2012 + 328 * i)
-            if abs(car.place - s.position) == 1:
+            if car.place != s.position and car.in_pit < 1 and car.finish < 1:
+                others.append((car.id, car.spot[0], -car.spot[2], car.spot[1]))
+            if race and abs(car.place - s.position) == 1:
                 near[car.place - s.position] = {"name": car.name, "position": car.place}
         gap = lambda value: abs(value) if race and value not in (0, -1) else None
         hurt = {"engine": s.engine, "gearbox": s.gearbox, "aero": s.aero, "suspension": s.suspension}
         return dict(
             session=session, uid=(s.track, s.layout, s.model, s.session, s.iteration), track=together(s.track, s.layout), car=f"car {s.model}",
             lap=max(0, s.completed) + 1, fraction=share(s.fraction), lap_ms=ms(s.now), last_lap_ms=ms(s.last), best_ms=0 if race else ms(s.best),
-            speed=s.speed * 3.6, throttle=s.throttle, brake=s.brake, place=(s.place[0], s.place[2]), length=max(0.0, s.length),
+            speed=s.speed * 3.6, throttle=s.throttle, brake=s.brake, length=max(0.0, s.length), clock=s.clock,
+            place=(s.place[0], -s.place[2]), up=s.place[1], nose=(-math.sin(s.yaw), math.cos(s.yaw)), others=others,
             sector=max(0, s.sector), position=max(0, s.position), cars=max(0, s.cars), in_pit=s.in_pit > 0, pit_stops=max(0, s.stops),
             total_laps=max(0, s.laps) if race and by_laps else 0, time_left_s=0.0 if by_laps else max(0.0, s.left), extra_lap=s.format == 2,
             lap_invalid=s.valid == 0, fuel=max(0.0, s.fuel), wear=tuple(100 * (1 - share(w)) if w >= 0 else 0.0 for w in s.wear),
@@ -250,9 +270,10 @@ class RaceRoom(Source):
 RF_INFO = Table("track 0s*64  session 64i  now 68d  end 76d  laps 84i  length 88d  cars 104i  phase 108B  live 115B  rain 220d  air 228d  road 236d")
 RF_CAR = Table("id 0i  vehicle 36s*64  laps 100h  sector 102b  finish 103b  dist 104d  best 144d  last 168d  stops 192h  penalties 194h  "
                "in_pits 198B  place 199B  behind 232d  started 256d  flag 504B  counts 506B  garage 507B")
-RF_OTHER = Table("name 4s*32  finish 103b  best 144d  mine 196B  place 199B  behind 232d")
+RF_OTHER = Table("id 0i  name 4s*32  finish 103b  best 144d  mine 196B  in_pits 198B  place 199B  behind 232d")
+RF_SPOT = Table("id 0i  place 160d*3")
 RF_WHEELS = Table("now 12d  place 160d*3  velocity 184d*3  throttle 388d  brake 396d  fuel 524d  tyre 620s*18  dents 544B*8  "
-                  "wear0 1000d  wear1 1260d  wear2 1520d  wear3 1780d  temp0 976d*3  temp1 1236d*3  temp2 1496d*3  temp3 1756d*3")
+                  "side 232d*3  back 280d*3  wear0 1000d  wear1 1260d  wear2 1520d  wear3 1780d  temp0 976d*3  temp1 1236d*3  temp2 1496d*3  temp3 1756d*3")
 
 
 class RFactor(Source):
@@ -283,7 +304,8 @@ class RFactor(Source):
         if not info.live or info.phase == 9 or mine is None:
             return None
         me = RF_CAR.read(data, cars_at + 584 * mine)
-        at = next((at for i in range(count) if struct.unpack_from("<i", wheels, at := wheels_at + 1888 * i)[0] == me.id), None)
+        spots = {(car := RF_SPOT.read(wheels, wheels_at + 1888 * i)).id: (wheels_at + 1888 * i, car.place) for i in range(count)}
+        at = spots.get(me.id, (None,))[0]
         if at is None or info.length <= 0:
             return None
         t = RF_WHEELS.read(wheels, at)
@@ -293,13 +315,16 @@ class RFactor(Source):
         around = (me.dist / info.length) % 1
         near = {car.place - me.place: car for car in cars if abs(car.place - me.place) == 1 and car.finish == 0} if race else {}
         rival = lambda side: {"name": near[side].name, "position": near[side].place} if side in near else None
+        others = [(car.id, x, -z, y) for car in cars if car.id in spots and car.id != me.id and not car.in_pits and car.finish == 0
+                  for x, y, z in (spots[car.id][1],)]
         dents = {"front": max(t.dents[0], t.dents[1], t.dents[7]), "right side": t.dents[2], "rear": max(t.dents[3:6]), "left side": t.dents[6]}
         timed = 0 < info.end < 1e6
         in_pit = bool(me.in_pits or me.garage)
         return dict(
             session=session, uid=(info.track, me.vehicle, kind), track=info.track, car=me.vehicle, lap=me.laps + 1,
             fraction=min(0.9999, around + speed * late / info.length), lap_ms=ms(info.now + late - me.started), last_lap_ms=ms(me.last),
-            best_ms=0 if race else ms(me.best), speed=speed * 3.6, throttle=t.throttle, brake=t.brake, place=(t.place[0], t.place[2]),
+            best_ms=0 if race else ms(me.best), speed=speed * 3.6, throttle=t.throttle, brake=t.brake, clock=t.now,
+            place=(t.place[0], -t.place[2]), up=t.place[1], nose=(-t.side[2], t.back[2]), others=others,      # its z points out of the back
             length=info.length, sector={1: 0, 2: 1}.get(me.sector, 2), position=me.place, cars=len(cars), in_pit=in_pit,
             pit_stops=max(0, me.stops), total_laps=info.laps if race and 0 < info.laps < 10000 else 0,
             time_left_s=max(0.0, info.end - info.now) if timed else 0.0, lap_invalid=not race and not in_pit and me.counts < 2,
@@ -330,7 +355,7 @@ class LeMans(RFactor):
 AMS2 = Table("""
 game 8I  session 12I  race 16I  me 20i  cars 24i  car 6444s*64  laps 6572I  track 6576s*64  layout 6640s*64  length 6704f  invalid 6712B
 best 6716f  last 6720f  now 6724f  ahead 6728f  behind 6732f  left 6740f  flag 6800I  pit 6808I  schedule 6812I  fuel 6840f  tank 6844f
-speed 6848f  brake 6860f  throttle 6864f  temp 7072f*4  wear 7136f*4  aero 7284f  engine 7288f  air 7292f  road 7296f  rain 7300f
+speed 6848f  brake 6860f  throttle 6864f  turned 6908f*3  pits 9776i*64  temp 7072f*4  wear 7136f*4  aero 7284f  engine 7288f  air 7292f  road 7296f  rain 7300f
 sequence 7320I""")
 AMS2_CAR = Table("active 0B  name 1s*64  place 68f*3  dist 80f  position 84I  lap 92I  sector 96i")
 
@@ -360,10 +385,12 @@ class Automobilista(Source):
         session = self.SESSIONS[s.session]
         race = session == "race"
         me = AMS2_CAR.read(data, 28 + 100 * s.me)
-        near = {}
-        for i in range(max(0, min(s.cars, 64)) if race else 0):
+        near, others = {}, []
+        for i in range(max(0, min(s.cars, 64))):
             car = AMS2_CAR.read(data, 28 + 100 * i)
-            if car.active and abs(car.position - me.position) == 1:
+            if car.active and i != s.me and any(car.place) and not s.pits[i]:
+                others.append((i, car.place[0], -car.place[2], car.place[1]))
+            if race and car.active and abs(car.position - me.position) == 1:
                 near[car.position - me.position] = {"name": car.name, "position": car.position}
         self.in_ms = s.left > 86400 or (self.in_ms and s.left > 0)      # the format says milliseconds, the game sends seconds
         gap = lambda value, side: value if side in near and value > 0 else None
@@ -371,7 +398,8 @@ class Automobilista(Source):
             game="Project CARS 2" if running("pcars2") else "", stamp=s.sequence, session=session, uid=(s.track, s.layout, s.car, session),
             track=together(s.track, s.layout), car=s.car, lap=max(1, me.lap), fraction=share(me.dist / s.length), lap_ms=ms(s.now),
             last_lap_ms=ms(s.last), best_ms=0 if race else ms(s.best), speed=s.speed * 3.6, throttle=s.throttle, brake=s.brake,
-            place=(me.place[0], me.place[2]), length=s.length, sector=max(0, me.sector), position=me.position, cars=max(0, s.cars), in_pit=s.pit != 0,
+            place=(me.place[0], -me.place[2]), up=me.place[1], nose=(-math.sin(s.turned[1]), math.cos(s.turned[1])),
+            others=() if session == "time trial" else others, length=s.length, sector=max(0, me.sector), position=me.position, cars=max(0, s.cars), in_pit=s.pit != 0,
             total_laps=s.laps if race else 0, time_left_s=max(0.0, s.left) / (1000 if self.in_ms else 1), lap_invalid=bool(s.invalid),
             fuel=s.fuel * s.tank, wear=tuple(min(100.0, 200 * share(w)) for w in s.wear),      # at half the scale the tyre is finished
             tyre_temp=s.temp, flag=self.FLAGS.get(s.flag, ""), finished=s.race == 3, to_serve={5: "drive-through", 6: "stop-go"}.get(s.schedule, ""),
@@ -385,9 +413,15 @@ class Automobilista(Source):
 ACC = Table("""packet 0i  status 4i  session 8i  laps 132i  position 136i  now 140i  last 144i  best 148i  left 152f  in_box 160i  sector 164i
 total 172i  tyre 176u*33  fraction 248f  cars 252i  places 256f*180  ids 976i*60  me 1216i  flag 1224i  penalty 1228i  in_pit 1236i  valid 1408i
 rain 1560i  rain10 1564i  rain30 1568i""")
-ACC_CAR = Table("throttle 4f  brake 8f  fuel 12f  speed 28f  temp 152f*4  damage 224f*5  air 288f  road 292f")
+ACC_CAR = Table("throttle 4f  brake 8f  fuel 12f  speed 28f  temp 152f*4  heading 208f  damage 224f*5  air 288f  road 292f  wheels 420f*12")
 ACC_STATIC = Table("car 68u*33  track 134u*33")
 PARTS = ("front", "rear", "left side", "right side", "centre")
+
+
+def kunos_others(places, count, me):
+    """The other cars out of the row of places both games have. Empty seats are all zeros."""
+    spots = ((i, places[3 * i:3 * i + 3]) for i in range(max(0, min(count, 60))) if i != me)
+    return [(i, x, z, y) for i, (x, y, z) in spots if x or z]
 
 
 class Competizione(Source):
@@ -417,6 +451,8 @@ class Competizione(Source):
             stamp=g.packet, session=session, uid=(st.car, st.track, g.session), track=together(st.track).title(), car=st.car.replace("_", " "),
             lap=g.laps + 1, fraction=share(g.fraction), lap_ms=ms_or_none(g.now), last_lap_ms=ms_or_none(g.last), best_ms=0 if race else ms_or_none(g.best),
             speed=p.speed, throttle=p.throttle, brake=p.brake, place=(g.places[3 * i], g.places[3 * i + 2]) if i is not None else (None, None),
+            up=g.places[3 * i + 1] if i is not None else 0.0, nose=(-math.sin(p.heading), math.cos(p.heading)) if i is not None else None,
+            others=() if session == "time trial" else kunos_others(g.places, g.cars, i),
             sector=g.sector, position=g.position, cars=g.cars, in_pit=bool(g.in_box or g.in_pit), total_laps=g.total if race else 0,
             time_left_s=max(0.0, g.left / 1000) if g.left < 1e9 else 0.0, lap_invalid=not g.valid, fuel=p.fuel, tyre_temp=p.temp,
             tyre={"dry_compound": "dry tyres", "wet_compound": "wet tyres"}.get(g.tyre, g.tyre), flag=self.FLAGS.get(g.flag, ""), finished=g.flag == 5,
@@ -450,11 +486,16 @@ class Evo(Source):
         ids = list(zip(g.ids[::2], g.ids[1::2]))
         i = ids.index(g.player) if any(g.player) and g.player in ids else None
         gap = lambda value: value if race and 0 < value < 600 else None
+        w = p.wheels                                    # where the tyres touch the road: front left, front right, and so on
+        right = w[3] - w[0], w[5] - w[2]
+        nose = (right[1], -right[0]) if 1 < math.hypot(*right) < 3 else (-math.sin(p.heading), math.cos(p.heading))
         return dict(
             stamp=g.packet, session=session, uid=(g.car, st.track, st.layout, st.session), track=together(st.track, st.layout),
             car=g.car.replace("_", " "), lap=max(0, g.laps) + 1, fraction=share(g.fraction), lap_ms=ms_or_none(g.now), last_lap_ms=ms_or_none(g.last),
             best_ms=0 if race else ms_or_none(g.best), speed=p.speed, throttle=p.throttle, brake=p.brake,
             place=(g.places[3 * i], g.places[3 * i + 2]) if i is not None else (None, None), length=max(0.0, st.length),
+            up=g.places[3 * i + 1] if i is not None else 0.0, nose=nose if i is not None else None,
+            others=() if session == "time trial" else kunos_others(g.places, g.cars, i),
             position=g.position, cars=g.cars, in_pit=bool(g.box or g.pit), total_laps=max(0, g.total) if race else 0,
             time_left_s=max(0.0, g.left / 1000), lap_invalid=bool(g.invalid), fuel=g.fuel, tyre=g.tyre, tyre_temp=(g.temp0, g.temp1, g.temp2, g.temp3),
             flag=self.FLAGS.get(g.flag, ""), finished=g.flag == 8, damage={n: round(100 * share(d)) for n, d in zip(PARTS, g.damage) if d > 0.01},
@@ -532,6 +573,14 @@ class IRacing(Source):
                 i = places.index(position + side)
                 near[side] = {"name": self.about["drivers"].get(i, ("",))[0], "position": position + side}
                 gaps[side] = abs(behind[i] - behind[me]) or None
+        # It only tells how far round everyone is, and on which side there's a car.
+        length, around_lap, pits = self.about["length"], value("CarIdxLapDistPct", ()), value("CarIdxOnPitRoad", ())
+        beside = {2: [-1], 3: [1], 4: [-1, 1], 5: [-1, -1], 6: [1, 1]}.get(value("CarLeftRight"), [])
+        cars = [(i, ((at - value("LapDistPct") + 0.5) % 1 - 0.5) * length, at * length) for i, at in enumerate(around_lap)
+                if i != me and at >= 0 and not (pits and pits[i])]
+        cars = sorted((c for c in cars if abs(c[1]) < SIGHT), key=lambda c: abs(c[1]))
+        sides = [3 * side * (1 + (n and side == beside[0])) for n, side in enumerate(beside)]      # the second on the same side is further out
+        cars = tuple(Near(i, sides[n] if n < len(sides) and abs(ahead) < 8 else 0.0, ahead, at, 0.0) for n, (i, ahead, at) in enumerate(cars))
         # The race ends for the winner at the flag, and for everyone else at the end of the lap they're on.
         if not race or state < 5:
             self.over = None
@@ -539,11 +588,11 @@ class IRacing(Source):
             self.over = lap if position == 1 else lap + 1
         rain, total = value("Precipitation"), int(laps) if race and laps.isdigit() else 0
         return dict(
-            stamp=tick, session=session, uid=(self.about["track"], number, value("SessionUniqueID")), track=self.about["track"],
+            spot=(value("LapDistPct") * length, 0.0), stamp=tick, session=session, uid=(self.about["track"], number, value("SessionUniqueID")), track=self.about["track"],
             car=self.about["drivers"].get(me, ("", ""))[1], lap=lap, fraction=share(value("LapDistPct")), lap_ms=ms(value("LapCurrentLapTime")),
             last_lap_ms=ms(value("LapLastLapTime")), best_ms=0 if race else ms(value("LapBestLapTime")), speed=value("Speed") * 3.6,
             throttle=value("Throttle"), brake=value("Brake"), length=self.about["length"], position=position, cars=sum(p > 0 for p in places),
-            in_pit=bool(value("OnPitRoad")), total_laps=total, time_left_s=left if 0 < left < 604_000 else 0.0,
+            near=cars if length else None, clock=value("SessionTime"), in_pit=bool(value("OnPitRoad")), total_laps=total, time_left_s=left if 0 < left < 604_000 else 0.0,
             fuel=value("FuelLevel"), finished=lap >= (self.over or math.inf) or 0 < total < lap,
             flag="black" if flags & 0x10000 else "blue" if flags & 0x20 else "yellow" if flags & 0x108 else "",
             safety_car="safety car" if race and flags & 0xC000 else "", gap_ahead_s=gaps.get(-1), gap_behind_s=gaps.get(1),
@@ -636,11 +685,11 @@ class Forza(Source):
             *wear, ordinal = struct.unpack_from("<4fi", self.data, 311)
             self.new = round(wear[0]) if self.new is None else self.new
             wear = tuple(100 * abs(w - self.new) for w in wear)
-        self.missing = ("gaps", "damage", "forecast", *(() if ordinal is not None else ("wear",)), *(("fuel",) if horizon else ()))
+        self.missing = ("gaps", "damage", "forecast", "radar", *(() if ordinal is not None else ("wear",)), *(("fuel",) if horizon else ()))
         return dict(
             game=name, session="race", uid=(top.car, self.run, self.road.number), track="" if ordinal is None else f"track {ordinal}", car=f"car {top.car}",
             lap=s.lap + 1, fraction=around, lap_ms=ms(s.now), last_lap_ms=ms(s.last), speed=s.speed * 3.6, throttle=s.throttle / 255,
-            brake=s.brake / 255, place=(s.place[0], s.place[2]), length=self.road.length, position=s.position, fuel=100 * s.fuel, fuel_unit="percent",
+            brake=s.brake / 255, place=(s.place[0], -s.place[2]), length=self.road.length, position=s.position, fuel=100 * s.fuel, fuel_unit="percent",
             wear=wear, tyre_temp=tuple((f - 32) * 5 / 9 for f in s.temp))
 
 
@@ -650,7 +699,7 @@ DIRT = Table("now 4f  dist 8f  x 16f  y 24f  speed 28f  throttle 116f  brake 124
 class Dirt(Source):
     """The older Codemasters games. Also to the F1 port."""
     id, name = "dirt", "DiRT or GRID"
-    missing = ("wear", "gaps", "damage", "forecast", "fuel")
+    missing = ("wear", "gaps", "damage", "forecast", "fuel", "radar")
 
     def __init__(self):
         super().__init__()
@@ -718,7 +767,7 @@ def gt7_open(packet):
 class GranTurismo(Source):
     """Only listens on the network while the driver has chosen this game."""
     id, name, measures = "gt7", "Gran Turismo 7", False
-    missing = ("wear", "gaps", "damage", "forecast")
+    missing = ("wear", "gaps", "damage", "forecast", "radar")
     host, ask_port, port, console = "", 33739, 33740, "255.255.255.255"
 
     def __init__(self):

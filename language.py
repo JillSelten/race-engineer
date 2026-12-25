@@ -31,6 +31,8 @@ Radio check.|Prueba de radio.|Test radio.|Prova radio.|Teste de rádio.
 I'm with you.|Estoy contigo.|Je suis avec toi.|Sono con te.|Estou com você.
 Nice, {0}, that's your best so far.|Bien, {0}, tu mejor vuelta hasta ahora.|Bien, {0}, ton meilleur tour jusqu'ici.|Bene, {0}, il tuo miglior giro finora.|Boa, {0}, sua melhor volta até agora.
 That was a {0}.|Vuelta en {0}.|Tour en {0}.|Giro in {0}.|Volta em {0}.
+You're past {0}.|Has pasado a {0}.|Tu as passé {0}.|Hai passato {0}.|Você passou {0}.
+{0} got past you.|{0} te ha pasado.|{0} t'a passé.|{0} ti ha passato.|{0} passou você.
 You're P{0}.|Vas P{0}.|Tu es P{0}.|Sei P{0}.|Você está em P{0}.
 {0} to the car ahead, {1} to the one behind.|{0} con el de delante, {1} con el de detrás.|{0} sur la voiture devant, {1} sur celle de derrière.|{0} da quello davanti, {1} su quello dietro.|{0} para o carro da frente, {1} para o de trás.
 {0} to the car ahead, {1} to the car behind.|{0} con el de delante, {1} con el de detrás.|{0} sur la voiture devant, {1} sur celle de derrière.|{0} da quello davanti, {1} su quello dietro.|{0} para o carro da frente, {1} para o de trás.
@@ -98,6 +100,16 @@ Think about intermediates.|Piensa en los intermedios.|Pense aux intermédiaires.
 Good job, that's P{0}.|Buen trabajo, ya eres P{0}.|Bien joué, tu es P{0}.|Ottimo, sei P{0}.|Bom trabalho, agora é P{0}.
 We've dropped to P{0}.|Hemos caído a P{0}.|On est descendu à P{0}.|Siamo scesi in P{0}.|Caímos para P{0}.
 Head down.|Concéntrate.|Reste concentré.|Testa bassa.|Foco.
+Car left.|Coche a la izquierda.|Voiture à gauche.|Auto a sinistra.|Carro à esquerda.
+Car right.|Coche a la derecha.|Voiture à droite.|Auto a destra.|Carro à direita.
+Three wide, you're in the middle.|Tres en paralelo, vas en medio.|Trois voitures côte à côte, tu es au milieu.|Tre affiancati, sei in mezzo.|Três lado a lado, você está no meio.
+Clear.|Libre.|C'est libre.|Libero.|Livre.
+Clear left.|Izquierda libre.|Libre à gauche.|Libero a sinistra.|Esquerda livre.
+Clear right.|Derecha libre.|Libre à droite.|Libero a destra.|Direita livre.
+Fast car behind.|Coche rápido detrás.|Voiture rapide derrière.|Auto veloce dietro.|Carro rápido atrás.
+Fast car behind, on your left.|Coche rápido detrás, por la izquierda.|Voiture rapide derrière, à gauche.|Auto veloce dietro, a sinistra.|Carro rápido atrás, pela esquerda.
+Fast car behind, on your right.|Coche rápido detrás, por la derecha.|Voiture rapide derrière, à droite.|Auto veloce dietro, a destra.|Carro rápido atrás, pela direita.
+Still there.|Sigue ahí.|Toujours là.|È ancora lì.|Ainda está aí.
 Car behind is within a second.|El de detrás está a menos de un segundo.|La voiture derrière est à moins d'une seconde.|Quello dietro è a meno di un secondo.|O carro de trás está a menos de um segundo.
 Overtake available.|Puedes adelantar.|Dépassement disponible.|Sorpasso disponibile.|Ultrapassagem disponível.
 I've got a setup idea for you.|Tengo una idea para los reglajes.|J'ai une idée de réglage pour toi.|Ho un'idea per l'assetto.|Tenho uma ideia de acerto para você.

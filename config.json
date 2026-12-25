@@ -10,8 +10,11 @@
   "claude": true,
   "overlay": false,
   "overlay_at": null,
+  "radar": false,
+  "radar_at": null,
+  "radar_size": "normal",
   "topics": {
-    "laps": true, "position": true, "gaps": true, "fuel": true, "pit": true, "tyres": true,
+    "laps": true, "position": true, "gaps": true, "spotter": true, "fuel": true, "pit": true, "tyres": true,
     "weather": true, "flags": true, "damage": true, "news": true, "setup": true
   },
   "voice": { "name": "bm_george", "speed": 1.1, "volume": 1.0, "radio": "beep", "output": "", "input": "" },

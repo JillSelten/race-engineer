@@ -11,6 +11,7 @@ import time
 from collections import deque
 from ctypes import wintypes
 from dataclasses import dataclass, field
+from typing import NamedTuple
 
 import numpy as np
 
@@ -67,10 +68,43 @@ class Snapshot:
     last_safe: int = 0                # last place that gets through this part of qualifying (F1)
     car: str = ""                     # keeps records apart, empty for F1 24 and up: those cars are close enough to share one
     news: tuple = ()                  # what race control said since the last snapshot (F1)
-    missing: tuple = ()               # what this game doesn't share: wear / gaps / damage / forecast / fuel
+    missing: tuple = ()               # what this game doesn't share: wear / gaps / damage / forecast / fuel / radar
     pit_open: bool = False            # you may make your stop now, in games with a fixed pit window
     pit_closes: int = 0               # the last lap of that window, 0 = unknown
     extra_lap: bool = False           # one more lap after the clock has run out
+    # For the radar and the spotter.
+    clock: float = 0.0                # seconds, only goes back in a flashback or a new session
+    speed: float = 0.0                # km/h
+    place: tuple | None = None        # (x, y) on the map, like Point
+    near: tuple | None = None         # the cars around you, None if the game doesn't share them
+
+
+SIGHT = 450                           # metres; further than this never matters
+
+
+class Near(NamedTuple):
+    """A car close to yours."""
+    who: object
+    right: float                      # metres to your right, less than nothing is left
+    ahead: float                      # metres in front of you, less than nothing is behind
+    x: float
+    y: float
+
+
+def around(place, nose, others):
+    """Turns places on the map into what you'd see from your car. The map is seen from above: x to the right, y down.
+
+    place: (x, y, height) of your car. nose: (x, y) of the way it points. others: [(who, x, y, height)]."""
+    size = math.hypot(*nose)
+    if not size:
+        return ()
+    fx, fy = nose[0] / size, nose[1] / size
+    out = []
+    for who, x, y, up in others:
+        dx, dy = x - place[0], y - place[1]
+        if abs(up - place[2]) < 5 and math.hypot(dx, dy) < SIGHT:       # not the ones on a bridge
+            out.append(Near(who, dy * fx - dx * fy, dx * fx + dy * fy, x, y))
+    return tuple(out)
 
 
 @dataclass
@@ -93,7 +127,7 @@ class Point:
     throttle: float
     brake: float
     x: float | None                   # place on the map, in metres
-    y: float | None
+    y: float | None                   # seen from above, so down the screen
     sector: int                       # 0, 1, 2
 
     @property
@@ -231,6 +265,7 @@ class F1Decoder:
         self.bests = {}          # car -> its best lap in ms, for sessions where that decides the order
         self.news = deque(maxlen=20)
         self.lights_out = None   # when the race started, until you move
+        self.moved_at = 0.0      # when the cars were where they are now
         self.gaps = Gaps()
 
     def feed(self, data):
@@ -266,6 +301,8 @@ class F1Decoder:
             for i in range(layout["cars"]):
                 raw = body[1 + i * layout["part"] + at:][:length]
                 self.names[i] = raw.split(b"\0")[0].decode("utf-8", "replace")
+        elif packet_id == 0:
+            self.moved_at = t
         elif packet_id == 3:
             self._event(body, t)
         elif packet_id == 11:                       # lap history, one car at a time
@@ -394,6 +431,20 @@ class F1Decoder:
                 "last_lap_ms": laps[i][0], "tyre": COMPOUNDS.get(status[14], "unknown"),
                 "tyre_age_laps": status[15], "pit_stops": laps[i][16]}
 
+    def _near(self, laps):
+        """The cars on track around you. In F1 a car that's in the garage or out of the race keeps its last place."""
+        x, up, y, _, _, _, nose_x, _, nose_y = self._motion(self.player)
+        others = []
+        for i, lap in enumerate(laps):
+            if i != self.player and lap[26] == 2 and lap[25] and not lap[15]:
+                car_x, car_up, car_y, *_ = self._motion(i)
+                if car_x or car_y:
+                    others.append((i, car_x, car_y, car_up))
+        return around((x, y, up), (nose_x, nose_y), others)
+
+    def _motion(self, i):
+        return struct.unpack_from("<6f3h", self.packets[0], i * self.layout["motion"])     # place, speed and nose, all x, height, y
+
     def snapshot(self):
         p = self.packets
         if not all(k in p for k in (1, 2, 6, 7, 10)):
@@ -458,6 +509,8 @@ class F1Decoder:
             last_safe=_last_safe(kind, len(place)), news=news, car=f"F1 {self.fmt}" if self.fmt < 2024 else "",
             weather=WEATHER[weather] if weather < len(WEATHER) else "unknown", rain_in_min=rain,
             track_temp=track_t, air_temp=air_t, ers_percent=round(100 * ers / ERS_MAX_J),
+            clock=self.moved_at, speed=struct.unpack_from("<H", p[6], me * lay["telem"])[0], place=self._motion(me)[:3:2] if 0 in p else None,
+            near=() if kind == 18 else self._near(laps) if 0 in p else None,          # the others in time trial are ghosts
             pit_window=(s[653], s[654]) if s[653] else None, pit_rejoin=s[655] if s[653] else 0, overtake_ready=overtake)
 
 
@@ -625,7 +678,8 @@ class ACSource:
             best_ms=g.iBestTime if session != "race" and 0 < g.iBestTime < 3_600_000 else 0, flag=self.FLAGS.get(g.flag, ""),
             finished=g.flag == 5, penalties_s=int(g.penaltyTime),
             damage={n: round(d) for n, d in zip(parts, p.carDamage) if d >= 1},
-            track_temp=p.roadTemp, air_temp=p.airTemp, car=st.carModel, missing=("gaps", "forecast"))
+            track_temp=p.roadTemp, air_temp=p.airTemp, car=st.carModel, missing=("gaps", "forecast", "radar"),
+            clock=now, speed=p.speedKmh)
 
     def stop(self):
         """Called while another game is chosen."""

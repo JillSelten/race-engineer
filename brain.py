@@ -27,7 +27,7 @@ The question comes from speech recognition, so read past small mishearings."""
 
 
 def telemetry_for_ai(snap, strategy, style):
-    data = {k: v for k, v in asdict(snap).items() if v not in (None, "", {}, ()) and k != "session_id" and not (v == 0 and (k.endswith("_ms") or k == "last_safe"))}
+    data = {k: v for k, v in asdict(snap).items() if v not in (None, "", {}, ()) and k not in ("session_id", "clock", "place", "near") and not (v == 0 and (k.endswith("_ms") or k == "last_safe"))}
     data.pop("news", None)
     for key in ("wear", "tyre_temp"):
         data[key] = [round(v, 1) for v in data[key]]

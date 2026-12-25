@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Radar</title>
+<style>
+/* Seen from above, in metres. Your car is yellow and never moves.
+   Whoever chases you is green while that's safe, orange when they get close and red when they're here. */
+* { box-sizing: border-box; margin: 0; }
+html, body { height: 100%; overflow: hidden; background: #101b26; color: #f7fafc; cursor: move; user-select: none; }
+svg { display: block; width: 100%; height: 100%; }
+text { font: 600 2.4px Bahnschrift, "DIN Alternate", "Segoe UI", sans-serif; fill: #f7fafc; }
+.zone { fill: #1b2c3b; }
+.zone.on { fill: #6a1d22; }
+.car { transition: transform 70ms linear; }
+.car rect { transition: fill 150ms; }
+.front rect { fill: #c3ced8; }
+.safe rect { fill: #3ecf8e; }
+.close rect { fill: #ff9a2e; }
+.here rect { fill: #ff4d4d; }
+#me { fill: #ffd84a; }
+.note text { text-anchor: middle; }
+@media (prefers-reduced-motion: reduce) { .car, .car rect { transition: none; } }
+</style>
+</head>
+<body>
+<svg viewBox="-13.33 -17 26.66 40" role="img" aria-label="Cars around you">
+  <rect class="zone" id="left" x="-12.3" y="-4.8" width="10.3" height="9.6" rx="1"/>
+  <rect class="zone" id="right" x="2" y="-4.8" width="10.3" height="9.6" rx="1"/>
+  <g id="cars"></g>
+  <rect id="me" x="-1" y="-2.6" width="2" height="5.2" rx=".6"/>
+  <g id="blind" class="note" style="display:none"><text y="-11">No radar</text><text y="-8">in this game</text></g>
+  <g id="hint" class="note"><text y="-11">Drag me where</text><text y="-8">you like</text><text y="11">I show who's</text><text y="14">around you</text></g>
+</svg>
+<script>
+const $ = id => document.getElementById(id), cars = new Map();
+const svg = (tag, attrs) => { const e = document.createElementNS("http://www.w3.org/2000/svg", tag); for (const k in attrs) e.setAttribute(k, attrs[k]); return e; };
+function draw(s) {
+  $("hint").style.display = s.live ? "none" : ""; $("blind").style.display = s.blind ? "" : "none";
+  const beside = side => s.cars.some(([, right, ahead, colour]) => colour === "here" && side * right > 1.2 && Math.abs(ahead) < 4.8);
+  $("left").classList.toggle("on", beside(-1)); $("right").classList.toggle("on", beside(1));
+  for (const [who, right, ahead, colour, gap] of s.cars) {
+    if (!cars.has(who)) {
+      const car = svg("g"); car.append(svg("rect", {x: -1, y: -2.6, width: 2, height: 5.2, rx: .6}), svg("text", {x: 2, y: .9}));
+      cars.set(who, car); $("cars").append(car);
+    }
+    const car = cars.get(who);
+    car.setAttribute("class", "car " + colour); car.style.transform = `translate(${right}px, ${-ahead}px)`;
+    if (car.lastChild.textContent !== gap) car.lastChild.textContent = gap;
+    car.lastChild.setAttribute("x", right > 6 ? -5.4 : 2);      // the number stays inside the picture
+  }
+  const now = new Set(s.cars.map(c => c[0]));
+  for (const [who, car] of cars) if (!now.has(who)) { car.remove(); cars.delete(who); }
+}
+async function poll() {
+  let wait = 50;
+  try { const s = await window.pywebview.api.radar(); draw(s); if (!s.live) wait = 250; } catch (e) { console.error(e); wait = 500; }
+  setTimeout(poll, wait);
+}
+window.addEventListener("pywebviewready", poll);
+</script>
+</body>
+</html>

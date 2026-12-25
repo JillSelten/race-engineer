@@ -28,6 +28,7 @@ from main import PREVIEW, Api
 from records import Records
 from review import Recorder, brief, review
 from sim import CAR_SETUP, at_time, driving, grid_order, make_lap, packets
+from spotter import SHOUTS
 from style import LOCK_TIP, SPIN_TIP, Style, summary
 from telemetry import ACGraphics, ACPhysics, ACSource, ACStatic, F1Decoder, Point
 from voice import DEVICES, binding_name, guess_device, learn_binding, radio_tone, voices_for
@@ -987,6 +988,7 @@ class LanguageTest(unittest.TestCase):
                            (EngineerTest, "test_personal_best_in_a_race")):
             getattr(case(), test)()
         texts += Race.everything
+        texts += [*SHOUTS, "You're past Becker.", "Becker got past you."]
         plan = {"laps_of_fuel": 6.5, "fuel_margin_laps": -0.5, "laps_to_go": 7, "laps_until_tyres_worn_out": 3,
                 "wear_per_lap": 4.0}
         style = {"tips": [], "changes": [{"name": "Front wing", "from": 25, "to": 26}, {"name": "Brake pressure", "from": 97, "to": 95}],

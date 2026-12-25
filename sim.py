@@ -17,10 +17,11 @@ def packets(fmt=2026, uid=1, lap=1, fraction=0.0, total_laps=8, position=5, fuel
             finished=False, session=15, player=3, temp=95, penalties=0, t=0.0, speed=200, throttle=0.0, brake=0.0,
             steer=0.0, front_slip=0.0, rear_slip=0.0, front_ratio=0.0, rear_ratio=0.0, setup=None, now_ms=0, x=0.0, y=0.0,
             status=1, invalid=False, time_left=3600, bests=None, trial=None, event=None,
-            window=(0, 0, 0), stops=0, stop_ms=0, serve=(0, 0)):
+            window=(0, 0, 0), stops=0, stop_ms=0, serve=(0, 0), nose=(0.0, -1.0), near=None, names=()):
     """status: 1 flying lap, 2 in lap, 3 out lap. bests: {position: best lap in ms}. trial: (session, personal, rival) in ms.
     event: (code, bytes that follow it).
-    window: (ideal lap, latest lap, place you'd come out in). serve: drive-throughs and stop-gos still to do."""
+    window: (ideal lap, latest lap, place you'd come out in). serve: drive-throughs and stop-gos still to do.
+    nose: which way everyone points, seen from above. near: {car: (x, y)} of the others."""
     lay = FORMATS[fmt]
     n, sizes = lay["cars"], lay["sizes"]
     head = lambda pid: HEADER.pack(fmt, fmt % 100, 1, 0, 1, pid, uid, t, 0, 0, player, 255)
@@ -39,7 +40,9 @@ def packets(fmt=2026, uid=1, lap=1, fraction=0.0, total_laps=8, position=5, fuel
     order = {pos: player if pos == position else next(others) for pos in range(1, 21)}
     laps, state, telem, damage, setups, motion = (bytearray(size(i)) for i in (2, 7, 6, 10, 5, 13))
     place = bytearray(size(0))
-    struct.pack_into("<3f", place, player * lay["motion"], x, 0.0, y)
+    for car, (car_x, car_y) in {**(near or {}), player: (x, y)}.items():
+        struct.pack_into("<6f3h", place, car * lay["motion"], car_x, 0.0, car_y, 0.0, 0.0, 0.0,
+                         *(round(32767 * n / math.hypot(*nose)) for n in (nose[0], 0.0, nose[1])))
     for pos, car in order.items():
         me = car == player
         gap = gap_ahead_ms if me else gap_behind_ms if pos == position + 1 else 3000
@@ -63,7 +66,7 @@ def packets(fmt=2026, uid=1, lap=1, fraction=0.0, total_laps=8, position=5, fuel
     people[0] = 20
     for car in range(n):
         at = 1 + car * lay["part"] + lay["name"][0]
-        name = f"DRIVER{car}".encode()
+        name = (names[car] if car < len(names) else f"DRIVER{car}").encode()
         people[at: at + len(name)] = name
     out = [head(i) + bytes(b) for i, b in ((0, place), (1, s), (2, laps), (4, people), (5, setups), (7, state), (10, damage),
                                            (13, motion), (6, telem))]
@@ -135,11 +138,24 @@ def make_lap(mistakes=None, length=5000, steps=500):
             "steer": turn, "rear_ratio": slide, "x": x - drift * (x[-1] - x[0]), "y": y - drift * (y[-1] - y[0])}
 
 
+def _nose(lap, fraction):
+    return tuple(float(np.interp(fraction, lap["grid"], np.gradient(lap[k]))) for k in ("x", "y"))
+
+
+def on_track(lap, ms, ahead, right):
+    """(x, y) of a car this many seconds in front of you, and this many metres to the right of the line you drive."""
+    fraction = float(np.interp((ms + 1000 * ahead) % lap["t"][-1], lap["t"], lap["grid"]))
+    x, y = (float(np.interp(fraction, lap["grid"], lap[k])) for k in ("x", "y"))
+    dx, dy = _nose(lap, fraction)
+    return x - right * dy / math.hypot(dx, dy), y + right * dx / math.hypot(dx, dy)
+
+
 def at_time(lap, ms):
     """What the car is doing this far into the lap, ready to hand to packets()."""
     fraction = float(np.interp(ms, lap["t"], lap["grid"]))
     now = {k: float(np.interp(fraction, lap["grid"], lap[k]))
            for k in ("speed", "brake", "throttle", "steer", "rear_ratio", "x", "y")}
+    now["nose"] = _nose(lap, fraction)
     turning = now["steer"] > 0.1
     return dict(fraction=fraction, now_ms=ms, front_slip=6.0 if turning else 1.0, rear_slip=3.5 if turning else 1.0, **now)
 
@@ -147,6 +163,15 @@ def at_time(lap, ms):
 DEMO_LAPS = [{1: (15, 0, 40), 4: (10, 20, 0)}, {4: (12, 30, 0), 6: (0, 0, 30)}, {4: (10, 20, 0), 8: (5, 0, 20)},
              {4: (14, 30, 0), 6: (8, 0, 30)}, {1: (30, 60, 60), 6: (30, 60, 60)}, {2: (6, 0, 0), 4: (8, 20, 0)},
              {7: (12, 20, 0)}, {4: (12, 30, 0), 6: (0, 0, 20)}]
+
+
+NAMES = ("RIVERA", "BECKER", "OKAFOR", "YOU", "LINDQVIST", "MORETTI", "TANAKA", "DUBOIS", "KOWALSKI", "HUGHES", "SILVA", "NOVAK",
+         "PETROV", "JANSEN", "ROSSI", "WALSH", "SUZUKI", "FISCHER", "COSTA", "LARSEN")
+# Two rivals. When in the race, how many seconds in front of you and how many metres to your right: you pass the first one, who comes
+# back fast on the left but doesn't make it. You pass the second one after your stop.
+FIGHTS = {4: ((0, 1.0, 1.28, 1.42, 1.6, 2.2, 2.34, 2.46, 2.6, 5.96, 6.04, 8), (1.8, 1.0, 0.08, -0.35, -0.9, -1.9, -0.05, -0.03, -0.9, -0.7, 2.5, 2.8),
+              (0, 0, 3, 3, 0, 0, -3, -3, 0, 0, 0, 0)),
+          5: ((0, 5.96, 6.04, 6.35, 6.5, 6.8, 8), (-1.6, -2.5, 1.4, 0.08, -0.2, -0.9, -1.2), (0, 0, 0, 3.2, 3.2, 0, 0))}
 
 
 def run_race(port, stop, lap_seconds=8.0):
@@ -170,7 +195,8 @@ def run_race(port, stop, lap_seconds=8.0):
                      safety_car=1 if 4.2 < t < 4.9 else 0, wing=25 if t > 3.6 else 0, finished=t >= count,
                      t=(sum(times[:done]) + ms) / 1000, **at_time(lap, ms))
         event = news.pop(0)[1:] if news and t > news[0][0] else None
-        for packet in packets(event=event, **state):
+        near = {car: on_track(lap, ms, np.interp(t, when, ahead), np.interp(t, when, right)) for car, (when, ahead, right) in FIGHTS.items()}
+        for packet in packets(event=event, near=near, names=NAMES, **state):
             sock.sendto(packet, ("127.0.0.1", port))
         if t > count + 0.5:
             return
