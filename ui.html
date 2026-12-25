@@ -921,7 +921,7 @@ async function fillSettings() {
   $("console-note").hidden = !v.console;
   put("console-note", `Keep Race Engineer open on this PC, on the same network as your console. In F1, open Telemetry Settings and set UDP Telemetry to On, UDP IP Address to ${s.address || "the address of this PC"} and UDP Port to ${s.port}. In Forza, turn on Data Out with the same address and port. If Windows asks, let Race Engineer through on private networks. Your voice and the talk button work on this PC, and the board and radar show on its screen.`);
   put("language-note", v.language === "en" ? "The language changes what your engineer says and understands. The menus stay in English."
-    : "Your engineer now speaks and understands this language. The menus stay in English. The first time, it downloads about 150 MB to understand you.");
+    : "Your engineer now speaks and understands this language. The menus stay in English. The first time, it downloads about " + (v.language === "nl" ? "210 MB to speak and understand it." : "150 MB to understand you."));
   put("claude-note", !v.claude ? "Off. You get simple built-in answers." : s.claude_ready ? "Works when this PC is signed in to the Claude API. Until then you get simple built-in answers."
     : "This PC isn't signed in to the Claude API, so you get simple built-in answers. The README shows how to sign in.");
   outputs(); needs();

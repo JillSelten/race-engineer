@@ -10,6 +10,7 @@ import os
 import re
 import struct
 import tempfile
+import threading
 import time
 import unittest
 import zlib
@@ -28,6 +29,7 @@ import updates
 from accounts import Accounts
 from brain import Brain, local_answer, tyre_request
 from coach import Coach, advice
+from dutch import FILES, DutchVoice
 from engineer import NORMAL, URGENT, Engineer, count, lap_time
 from language import COMMANDS, GAME_PHRASES, HEARD, ORDER, QUESTIONS, command, keywords, spoken, translate
 from main import PREVIEW, Api, App
@@ -37,7 +39,7 @@ from sim import CAR_SETUP, at_time, driving, grid_order, make_lap, packets
 from spotter import SHOUTS
 from style import LOCK_TIP, SPIN_TIP, Style, summary
 from telemetry import ACGraphics, ACPhysics, ACSource, ACStatic, F1Decoder, Point
-from voice import DEVICES, Microphone, binding_down, binding_name, guess_device, learn_binding, radio_tone, voices_for
+from voice import DEVICES, Microphone, Speaker, binding_down, binding_name, guess_device, learn_binding, radio_tone, voices_for
 
 CFG = json.loads(Path(__file__).with_name("config.json").read_text(encoding="utf-8"))
 
@@ -1037,9 +1039,10 @@ class RadioTest(unittest.TestCase):
     def test_orders(self):
         for lang, said in {"en": ("Say that again.", "Be quiet, please", "Talk to me"), "es": ("¿Qué has dicho?", "Cállate", "Háblame"),
                            "fr": ("Répète s'il te plaît", "Tais-toi !", "Parle-moi"), "it": ("Puoi ripetere?", "Silenzio", "Parlami"),
-                           "pt": ("O que você disse?", "Fica quieto", "Pode falar")}.items():
+                           "pt": ("O que você disse?", "Fica quieto", "Pode falar"), "nl": ("Zeg dat nog eens", "Wees stil, alsjeblieft", "Praat maar weer")}.items():
             self.assertEqual([command(s, lang) for s in said], ["repeat", "quiet", "talk"], lang)
             self.assertEqual(set(COMMANDS[lang]), set(COMMANDS["en"]))
+        self.assertEqual([command(s, "nl") for s in ("Brat weer!", "Plat weer.", "Het weer.")], ["talk", "talk", None])    # how it's heard
         self.assertIsNone(command("Shut up.", "en"))                                    # sounds too much like setup
         self.assertEqual([command(s, "en") for s in ("No.", "Thank you.", "Okay")], ["chat"] * 3)
         for question in ("How's my fuel?", "Can I talk about the setup again", "Is it quiet behind me?", ""):
@@ -1333,6 +1336,13 @@ class LanguageTest(unittest.TestCase):
         self.assertEqual(translate("First sector, 0.2 faster.", "fr"), "Premier secteur, 0.2 plus rapide.")
         self.assertEqual(spoken("Tour en 1:23.4, 12 km/h plus lent, 40 m", "fr"),
                          "Tour en 1 23,4, 12 kilomètres heure plus lent, 40 mètres")
+        self.assertEqual(translate("Nice, 1:23.1, that's your best so far. You're P4. 1 lap to go.", "nl").replace("1 lap to go.", ""),
+                         "Mooi, 1:23.1, je beste tot nu toe. Je staat P4. ")
+        self.assertEqual(translate("We have front left wing damage and DRS fault.", "nl"), "We hebben schade: linker voorvleugel en een DRS-storing.")
+        self.assertEqual(translate("Next corner, brake 20 m later.", "nl"), "Volgende bocht, rem 20 m later.")
+        self.assertEqual(spoken("Safety car, safety car. Virtual safety car. Ronde 1:05.4", "nl"),
+                         "seefti kar, seefti kar. vurtjoewel seefti kar. Ronde 1 0 5,4")
+        self.assertEqual(spoken("Safety car.", "en"), "Safety car.")
 
     def test_understands_questions(self):
         f1 = snap()
@@ -1340,16 +1350,73 @@ class LanguageTest(unittest.TestCase):
                 ("es", "¿Cómo voy de combustible?", "Cambia a neumáticos blandos", "¿Debo cambiar a blandos?"),
                 ("fr", "Combien de carburant ?", "Mets les pneus tendres", "Est-ce que je dois mettre les tendres ?"),
                 ("it", "Quanto carburante ho?", "Cambia le gomme, metti le morbide", "Devo mettere le morbide?"),
-                ("pt", "Quanto combustível eu tenho?", "Troca para pneus macios", "Devo trocar para macios?")):
+                ("pt", "Quanto combustível eu tenho?", "Troca para pneus macios", "Devo trocar para macios?"),
+                ("nl", "Hoeveel brandstof heb ik?", "Wissel naar softs", "Moet ik naar softs wisselen?")):
             self.assertIn("fuel", keywords(fuel, lang).split())
             self.assertIn("set soft tyres", tyre_request(soft, f1, lang), lang)
             self.assertIsNone(tyre_request(should, f1, lang), lang)
             self.assertIn("record", keywords({"es": "¿Cuál es mi mejor vuelta?", "fr": "Mon meilleur tour ?", "it": "Il mio miglior giro?",
-                                              "pt": "Qual é minha melhor volta?"}[lang], lang).split())
+                                              "pt": "Qual é minha melhor volta?", "nl": "Wat is mijn beste ronde?"}[lang], lang).split())
             self.assertIn(GAME_PHRASES[lang]["soft"], translate(tyre_request(soft, f1, lang), lang))
             self.assertIn("check the pit menu", tyre_request(GAME_PHRASES[lang]["inter"], f1, lang))
             self.assertTrue(voices_for(lang))
             self.assertEqual(set(HEARD[lang]), set(HEARD["es"]))
+
+
+class DutchVoiceTest(unittest.TestCase):
+    def speaker(self, name):
+        s = Speaker.__new__(Speaker)
+        s.settings, s.kokoro, s.dutch, s.next_try, s.status, s.making = {"name": name, "speed": 1.1}, None, {}, 0.0, "", threading.Lock()
+        return s
+
+    def test_only_loads_what_is_chosen(self):
+        s, made = self.speaker("bm_george"), []
+
+        def voice(name, folder, progress):
+            made.append(name)
+            return SimpleNamespace(create=lambda sentence, speed: (name, sentence, speed))
+        with mock.patch("voice.DutchVoice", side_effect=voice):
+            self.assertFalse(s._can_speak())
+            s.kokoro = object()
+            self.assertTrue(s._can_speak())
+            self.assertEqual(made, [])                                  # nobody asked for Dutch
+            for name in ("nm_pim", "nf_nathalie", "nm_pim"):
+                s.settings["name"] = name
+                self.assertTrue(s._can_speak())
+                self.assertEqual(s.synthesize("Auto links."), ((name, "Auto links.", 1.1), 24000))
+        self.assertEqual(made, ["nm_pim", "nf_nathalie"])
+
+    def test_without_internet(self):
+        s = self.speaker("nm_pim")
+        with mock.patch("voice.DutchVoice", side_effect=OSError("offline")) as voice, contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual([s._can_speak() for _ in range(5)], [False] * 5)
+            self.assertEqual(voice.call_count, 1)                       # and again a minute later
+            self.assertIn("text only", s.status)
+            s.next_try = 0
+            voice.side_effect = None
+            self.assertTrue(s._can_speak())
+        self.assertEqual(s.status, "")
+
+    def test_makes_sound(self):
+        """Everything but the voice file itself: what it's asked to say, and the sound that comes out."""
+        asked = {}
+
+        def run(_, given):
+            asked.update(given)
+            t = np.arange(22050) / 22050
+            return [(0.25 * np.sin(2 * np.pi * 441 * t)).astype("float32").reshape(1, 1, -1)]
+        d = DutchVoice.__new__(DutchVoice)
+        d.about = {"phoneme_id_map": {"a": [14], "b": [15], ".": [10]}, "inference": {"noise_scale": 0.5, "length_scale": 1.0, "noise_w": 0.333}}
+        d.sounds, d.model, d.louder = SimpleNamespace(phonemize=lambda texts, strip: ["ab?."]), SimpleNamespace(run=run), 2.0
+        sound = d.create("Ab.", 1.25)
+        self.assertEqual(asked["input"].tolist(), [[1, 0, 14, 0, 15, 0, 10, 0, 2]])
+        self.assertAlmostEqual(float(asked["scales"][1]), 0.8, places=5)
+        self.assertEqual(len(sound), 24000)                             # still a second, at the speed of the other voices
+        self.assertAlmostEqual(float(np.abs(sound[2000:-2000]).max()), 0.5, delta=0.01)
+        self.assertAlmostEqual(int(np.abs(np.fft.rfft(sound)).argmax()), 441, delta=1)
+
+    def test_every_dutch_voice_has_a_file(self):
+        self.assertEqual(set(voices_for("nl")), set(FILES))
 
 
 class ButtonTest(unittest.TestCase):

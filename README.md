@@ -121,13 +121,14 @@ To run without installing, install [Python 3.13](https://www.python.org/download
 
 To release a new version: raise `VERSION` in `updates.py`, run the tests and `build.ps1`, commit and push, then
 
-    gh release create v1.6.2 dist/RaceEngineerSetup.exe --title "Race Engineer 1.6.2" --notes "What's new"
+    gh release create v1.7 dist/RaceEngineerSetup.exe --title "Race Engineer 1.7" --notes "What's new"
 
 Every installed app offers that release at its next start. The app checks the download against the SHA-256 that GitHub shows for it.
 
 ## Built with
 
-The voice is [Kokoro](https://github.com/thewh1teagle/kokoro-onnx), which uses phonemizer and eSpeak NG (both GPLv3). Speech recognition is
+The voice is [Kokoro](https://github.com/thewh1teagle/kokoro-onnx), which uses phonemizer and eSpeak NG (both GPLv3). The Dutch voices are from
+[Piper](https://huggingface.co/rhasspy/piper-voices) (CC0). Speech recognition is
 [faster-whisper](https://github.com/SYSTRAN/faster-whisper) (MIT). The window is [pywebview](https://pywebview.flowrl.com) (BSD).
 
 ## Licence

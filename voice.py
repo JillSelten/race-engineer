@@ -1,4 +1,4 @@
-"""Radio: speaks with a natural neural voice (Kokoro), listens with Whisper. Both run on this PC."""
+"""Radio: speaks with a natural neural voice (Kokoro, or Piper for Dutch), listens with Whisper. All of it runs on this PC."""
 import ctypes
 import itertools
 import math
@@ -11,6 +11,7 @@ from pathlib import Path
 
 import numpy as np
 
+from dutch import DutchVoice
 from language import QUESTIONS, command, spoken
 from pads import DPAD, Pads
 from updates import fetch
@@ -24,10 +25,11 @@ VOICES = {"bm_george": "George, British", "bm_daniel": "Daniel, British", "bm_fa
           "am_michael": "Michael, American", "am_fenrir": "Fenrir, American", "am_puck": "Puck, American",
           "af_heart": "Heart, American", "af_bella": "Bella, American",
           "em_alex": "Alex", "ef_dora": "Dora", "ff_siwis": "Siwis", "im_nicola": "Nicola", "if_sara": "Sara",
-          "pm_alex": "Alex", "pf_dora": "Dora"}
+          "pm_alex": "Alex", "pf_dora": "Dora",
+          "nm_pim": "Pim", "nm_ronnie": "Ronnie", "nm_alex": "Alex", "nf_nathalie": "Nathalie, Flemish"}
 # The first letter of a voice says what it speaks: (our language, the name the voice model uses).
 SPEAKS = {"b": ("en", "en-gb"), "a": ("en", "en-us"), "e": ("es", "es"), "f": ("fr", "fr-fr"), "i": ("it", "it"),
-          "p": ("pt", "pt-br")}
+          "p": ("pt", "pt-br"), "n": ("nl", None)}
 
 
 RADIO = {"off": "None", "beep": "A beep before each message", "radio": "A beep and a team radio tone"}
@@ -88,7 +90,7 @@ class Speaker:
         self.hold = threading.Event()               # set while the driver is talking
         self.speaking = False
         self.status = "Loading the voice"           # empty once ready
-        self.kokoro = None
+        self.kokoro, self.dutch, self.next_try = None, {}, 0.0
         self.shouts, self.ready, self.due = [], {}, None      # short calls, their sound, and the one to say right now
         self.making = threading.Lock()              # one sentence at a time
         threading.Thread(target=self._run, daemon=True).start()
@@ -139,10 +141,26 @@ class Speaker:
             print(f"[voice] {e!r}")
             self.status = f"No voice, showing text only. {e}"
 
+    def _can_speak(self):
+        """Is the chosen voice there? A Dutch one is only fetched when it's chosen."""
+        name = self.settings["name"]
+        if SPEAKS[name[0]][0] != "nl":
+            return self.kokoro is not None
+        if name not in self.dutch and time.monotonic() > self.next_try:
+            try:
+                self.dutch[name] = DutchVoice(name, MODEL_DIR, self._set_status)
+                self.status = ""
+            except Exception as e:
+                print(f"[voice] {name} {e!r}")
+                self.status = f"No Dutch voice yet, showing text only. {e}"
+                self.next_try = time.monotonic() + 60
+        return name in self.dutch
+
     def _run(self):
         self._load()
         while True:
-            missing = next((t for t in self.shouts if self._key(t) not in self.ready), None) if self.kokoro else None
+            ready = self._can_speak()
+            missing = next((t for t in self.shouts if self._key(t) not in self.ready), None) if ready else None
             try:
                 _, _, expires, text = self.queue.get(timeout=0.01 if missing else 0.5)
             except queue.Empty:
@@ -152,7 +170,7 @@ class Speaker:
             while text and self.hold.is_set():
                 time.sleep(0.05)
             if not text:
-                if self.due and self.kokoro and self.settings["volume"] > 0:
+                if self.due and ready and self.settings["volume"] > 0:
                     try:
                         with self._open() as out:
                             self._shout(out)
@@ -160,7 +178,7 @@ class Speaker:
                         print(f"[voice] {e!r}")
             elif time.monotonic() <= expires:
                 self.on_say(text)
-                if self.kokoro and self.settings["volume"] > 0:
+                if self._can_speak() and self.settings["volume"] > 0:
                     self.speaking = True
                     try:
                         self._play(text)
@@ -171,9 +189,11 @@ class Speaker:
             self.queue.task_done()
 
     def synthesize(self, sentence):
-        voice = self.settings["name"]
+        voice, speed = self.settings["name"], self.settings["speed"]
         with self.making:
-            return self.kokoro.create(sentence, voice=voice, speed=self.settings["speed"], lang=SPEAKS[voice[0]][1])
+            if SPEAKS[voice[0]][0] == "nl":
+                return self.dutch[voice].create(sentence, speed), VOICE_RATE
+            return self.kokoro.create(sentence, voice=voice, speed=speed, lang=SPEAKS[voice[0]][1])
 
     def _prepare(self, text):
         try:
@@ -229,7 +249,8 @@ HINTS = {"en": "Race engineer radio: fuel, tyres, gap, box, pit stop, setup, DRS
          "es": "Radio de carreras: combustible, neumáticos blandos, distancia, box, reglajes, curva, safety car.",
          "fr": "Radio de course : carburant, pneus tendres, écart, box, réglages, virage, safety car.",
          "it": "Radio di gara: carburante, gomme morbide, distacco, box, assetto, curva, safety car.",
-         "pt": "Rádio de corrida: combustível, pneus macios, distância, box, acerto, curva, safety car."}
+         "pt": "Rádio de corrida: combustível, pneus macios, distância, box, acerto, curva, safety car.",
+         "nl": "Racing-radio: brandstof, softs, banden, afstand, box, pitstop, afstelling, bocht, safety car."}
 
 
 class Ears:
