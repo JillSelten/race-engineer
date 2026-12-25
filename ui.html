@@ -524,7 +524,7 @@ function showRace(s) {
   if (r.best && !trial && !quali) rows.push(["Best lap", r.best]);
   if (!trial) rows.push(["Fuel", p.laps_of_fuel != null ? p.laps_of_fuel.toFixed(1) + " laps" : r.fuel + " " + r.fuel_unit]);
   if (p.fuel_margin_laps != null) rows.push(["At the finish", (p.fuel_margin_laps >= 0 ? "+" : "−") + Math.abs(p.fuel_margin_laps).toFixed(1) + " laps", p.fuel_margin_laps < 0 ? "bad" : "ok"]);
-  if (r.tyre) rows.push(["Tyre", r.tyre + (r.tyre_age ? `, ${r.tyre_age} laps old` : ""), "cap"]);
+  if (r.tyre) rows.push(["Tyre", r.tyre + (r.tyre_age ? `, ${r.tyre_age} lap${r.tyre_age === 1 ? "" : "s"} old` : ""), "cap"]);
   rows.push(["Damage", r.damage.length ? r.damage.join(", ") : "None", r.damage.length ? "bad cap" : ""]);
   if (r.weather) rows.push(["Weather", r.rain != null ? `Rain in ${r.rain} min` : r.weather, "cap"]);
   facts($("facts"), rows);

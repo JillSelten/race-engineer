@@ -25,6 +25,7 @@ GAME_PHRASES = {
 
 # English | Spanish | French | Italian | Portuguese. {0}, {1} and {2} are filled in, and translated if they are in WORDS.
 # The first line that fits is used, so a longer one goes before a shorter one it could be mistaken for.
+# [one/more] depends on {0}: the first part is for exactly 1. In the English either part fits.
 SENTENCES = """
 Radio check.|Prueba de radio.|Test radio.|Prova radio.|Teste de rádio.
 I'm with you.|Estoy contigo.|Je suis avec toi.|Sono con te.|Estou com você.
@@ -41,12 +42,13 @@ Nobody ahead, nobody behind.|Nadie delante, nadie detrás.|Personne devant, pers
 Last lap.|Última vuelta.|Dernier tour.|Ultimo giro.|Última volta.
 Bring it home.|Tráelo a casa.|Ramène-la à la maison.|Portala a casa.|Traz para casa.
 {0} laps to go.|Quedan {0} vueltas.|Encore {0} tours.|Mancano {0} giri.|Faltam {0} voltas.
-Fuel is short by {0} laps.|Falta combustible para {0} vueltas.|Il manque {0} tours de carburant.|Manca carburante per {0} giri.|Falta combustível para {0} voltas.
+Fuel is short by {0} lap[/s].|Falta combustible para [una vuelta/{0} vueltas].|Il manque [un tour/{0} tours] de carburant.|Manca carburante per [un giro/{0} giri].|Falta combustível para [uma volta/{0} voltas].
 Lift and coast.|Levanta antes de frenar.|Lève le pied avant de freiner.|Alza il piede prima di frenare.|Tire o pé antes de frear.
 Fuel is good, {0} laps in hand.|Bien de combustible, sobran {0} vueltas.|Carburant bon, {0} tours d'avance.|Carburante a posto, {0} giri di margine.|Combustível bom, sobram {0} voltas.
 You can push.|Puedes apretar.|Tu peux attaquer.|Puoi spingere.|Pode acelerar.
-Tyres have about {0} laps left in them.|A los neumáticos les quedan unas {0} vueltas.|Il reste environ {0} tours dans les pneus.|Le gomme hanno ancora circa {0} giri.|Os pneus têm mais umas {0} voltas.
-Tyres have about {0} laps left.|A los neumáticos les quedan unas {0} vueltas.|Il reste environ {0} tours dans les pneus.|Le gomme hanno ancora circa {0} giri.|Os pneus têm mais umas {0} voltas.
+Tyres have less than a lap left.|A los neumáticos les queda menos de una vuelta.|Il reste moins d'un tour dans les pneus.|Le gomme hanno ancora meno di un giro.|Os pneus têm menos de uma volta.
+Tyres have about {0} lap[/s] left in them.|A los neumáticos les [queda más o menos una vuelta/quedan unas {0} vueltas].|Il reste environ [un tour/{0} tours] dans les pneus.|Le gomme hanno ancora circa [un giro/{0} giri].|Os pneus têm mais [ou menos uma volta/umas {0} voltas].
+Tyres have about {0} lap[/s] left.|A los neumáticos les [queda más o menos una vuelta/quedan unas {0} vueltas].|Il reste environ [un tour/{0} tours] dans les pneus.|Le gomme hanno ancora circa [un giro/{0} giri].|Os pneus têm mais [ou menos uma volta/umas {0} voltas].
 Plan to box soon.|Prepárate para parar pronto.|Prépare-toi à rentrer bientôt.|Preparati a rientrare presto.|Prepare-se para parar em breve.
 Box before then.|Entra en boxes antes.|Rentre avant.|Rientra prima.|Pare antes disso.
 Fuel for less than two laps.|Combustible para menos de dos vueltas.|Moins de deux tours de carburant.|Carburante per meno di due giri.|Combustível para menos de duas voltas.
@@ -67,16 +69,16 @@ Black flag.|Bandera negra.|Drapeau noir.|Bandiera nera.|Bandeira preta.
 We're out of this one.|Estamos fuera de esta.|C'est fini pour nous.|Per noi è finita.|Estamos fora desta.
 We have a penalty.|Tenemos una sanción.|On a une pénalité.|Abbiamo una penalità.|Temos uma punição.
 Penalty.|Sanción.|Pénalité.|Penalità.|Punição.
-{0} seconds in total.|{0} segundos en total.|{0} secondes au total.|{0} secondi in totale.|{0} segundos no total.
+{0} second[/s] in total.|[Un segundo/{0} segundos] en total.|[Une seconde/{0} secondes] au total.|[Un secondo/{0} secondi] in totale.|[Um segundo/{0} segundos] no total.
 Track limits.|Límites de pista.|Limites de piste.|Limiti della pista.|Limites de pista.
-That's {0} warnings.|Llevas {0} avisos.|Ça fait {0} avertissements.|Avvertimenti: {0}.|Já são {0} avisos.
+That's {0} warning[/s].|Llevas [un aviso/{0} avisos].|Ça fait [un avertissement/{0} avertissements].|[Primo avvertimento/Avvertimenti: {0}].|[É o primeiro aviso/Já são {0} avisos].
 Tyres are finished.|Los neumáticos están acabados.|Les pneus sont finis.|Le gomme sono finite.|Os pneus acabaram.
 Box this lap, box, box.|Entra esta vuelta, box, box.|Rentre ce tour, box, box.|Rientra in questo giro, box, box.|Pare nesta volta, box, box.
 Tyres are getting worn, {0} is the worst at {1} percent.|Los neumáticos se gastan, el peor es {0} con un {1} por ciento.|Les pneus s'usent, le pire est {0} à {1} pour cent.|Le gomme si consumano, la peggiore è {0} al {1} per cento.|Os pneus estão gastando, o pior é {0} com {1} por cento.
 Fronts are overheating.|Los delanteros se sobrecalientan.|Les pneus avant surchauffent.|Le anteriori si surriscaldano.|Os dianteiros estão superaquecendo.
 Rears are overheating.|Los traseros se sobrecalientan.|Les pneus arrière surchauffent.|Le posteriori si surriscaldano.|Os traseiros estão superaquecendo.
 Ease off a little.|Afloja un poco.|Lève un peu le pied.|Alza un po' il ritmo.|Alivie um pouco.
-Rain expected in about {0} minutes.|Lluvia en unos {0} minutos.|Pluie dans environ {0} minutes.|Pioggia tra circa {0} minuti.|Chuva em cerca de {0} minutos.
+Rain expected in about {0} minute[/s].|Lluvia en [más o menos un minuto/unos {0} minutos].|Pluie dans environ [une minute/{0} minutes].|Pioggia tra circa [un minuto/{0} minuti].|Chuva em cerca de [um minuto/{0} minutos].
 Rain expected very soon.|Lluvia muy pronto.|Pluie très bientôt.|Pioggia a momenti.|Chuva muito em breve.
 It's raining.|Está lloviendo.|Il pleut.|Piove.|Está chovendo.
 Think about intermediates.|Piensa en los intermedios.|Pense aux intermédiaires.|Pensa alle intermedie.|Pense nos intermediários.
@@ -113,9 +115,10 @@ Tell the game: {0}.|Dile al juego: {0}.|Dis au jeu : {0}.|Di' al gioco: {0}.|Dig
 I can only work on setups in F1.|Solo puedo trabajar los reglajes en F1.|Je ne peux travailler les réglages que dans F1.|Posso lavorare sull'assetto solo in F1.|Só posso trabalhar no acerto no F1.
 {0} {1} in the tank.|{0} {1} en el depósito.|{0} {1} dans le réservoir.|{0} {1} nel serbatoio.|{0} {1} no tanque.
 I need a full lap to work out the range.|Necesito una vuelta completa para calcular.|Il me faut un tour complet pour calculer.|Mi serve un giro completo per calcolare.|Preciso de uma volta completa para calcular.
-Fuel for {0} laps.|Combustible para {0} vueltas.|Du carburant pour {0} tours.|Carburante per {0} giri.|Combustível para {0} voltas.
-Fuel for {0} laps, {1} more than we need.|Combustible para {0} vueltas, {1} más de lo necesario.|Du carburant pour {0} tours, {1} de plus que nécessaire.|Carburante per {0} giri, {1} più del necessario.|Combustível para {0} voltas, {1} a mais que o necessário.
-Fuel for {0} laps, {1} short.|Combustible para {0} vueltas, faltan {1}.|Du carburant pour {0} tours, il en manque {1}.|Carburante per {0} giri, ne mancano {1}.|Combustível para {0} voltas, faltam {1}.
+Fuel for {0} lap[/s].|Combustible para [una vuelta/{0} vueltas].|Du carburant pour [un tour/{0} tours].|Carburante per [un giro/{0} giri].|Combustível para [uma volta/{0} voltas].
+Fuel for {0} lap[/s], just enough.|Combustible para [una vuelta/{0} vueltas], lo justo.|Du carburant pour [un tour/{0} tours], juste ce qu'il faut.|Carburante per [un giro/{0} giri], giusto quanto serve.|Combustível para [uma volta/{0} voltas], na conta certa.
+Fuel for {0} lap[/s], {1} more than we need.|Combustible para [una vuelta/{0} vueltas], {1} más de lo necesario.|Du carburant pour [un tour/{0} tours], {1} de plus que nécessaire.|Carburante per [un giro/{0} giri], {1} più del necessario.|Combustível para [uma volta/{0} voltas], {1} a mais que o necessário.
+Fuel for {0} lap[/s], {1} short.|Combustible para [una vuelta/{0} vueltas], faltan {1}.|Du carburant pour [un tour/{0} tours], il en manque {1}.|Carburante per [un giro/{0} giri], ne mancano {1}.|Combustível para [uma volta/{0} voltas], faltam {1}.
 Worst tyre is {0} percent worn.|El peor neumático está gastado al {0} por ciento.|Le pire pneu est usé à {0} pour cent.|La gomma peggiore è consumata al {0} per cento.|O pior pneu está {0} por cento gasto.
 I need more laps to plan the stop.|Necesito más vueltas para planear la parada.|Il me faut plus de tours pour prévoir l'arrêt.|Mi servono altri giri per pianificare la sosta.|Preciso de mais voltas para planejar a parada.
 Tyres should make it to the end.|Los neumáticos deberían llegar al final.|Les pneus devraient tenir jusqu'au bout.|Le gomme dovrebbero arrivare alla fine.|Os pneus devem chegar até o fim.
@@ -173,7 +176,7 @@ I don't have a time to compare with yet.|Aún no tengo un tiempo para comparar.|
 You're in the drop zone.|Estás en zona de eliminación.|Tu es dans la zone d'élimination.|Sei in zona eliminazione.|Você está na zona de eliminação.
 P{0} is the last safe place.|P{0} es el último puesto seguro.|P{0} est la dernière place qualifiée.|P{0} è l'ultimo posto sicuro.|P{0} é a última posição segura.
 {0} minutes left.|Quedan {0} minutos.|Il reste {0} minutes.|Mancano {0} minuti.|Faltam {0} minutos.
-{0} seconds left.|Quedan {0} segundos.|Il reste {0} secondes.|Mancano {0} secondi.|Faltam {0} segundos.
+{0} second[/s] left.|[Queda un segundo/Quedan {0} segundos].|Il reste [une seconde/{0} secondes].|[Manca un secondo/Mancano {0} secondi].|[Falta um segundo/Faltam {0} segundos].
 The clock runs out on this lap.|El tiempo se acaba en esta vuelta.|Le chrono se termine pendant ce tour.|Il tempo scade in questo giro.|O tempo acaba nesta volta.
 Make it count.|Aprovéchala.|Profites-en.|Sfruttalo bene.|Aproveite.
 This lap won't count.|Esta vuelta no contará.|Ce tour ne comptera pas.|Questo giro non conterà.|Esta volta não vai valer.
@@ -341,7 +344,8 @@ def _table(text):
     rows = []
     for line in text.strip().splitlines():
         english, *others = line.split("|")
-        pattern = re.sub(r"\\\{\d\\\}", "(.+?)", re.escape(english))
+        pattern = re.sub(r"\\\[(.*?)/(.*?)\\\]", r"(?:\1|\2)", re.escape(english))
+        pattern = re.sub(r"\\\{\d\\\}", "(.+?)", pattern)
         rows.append((re.compile(pattern, re.IGNORECASE), dict(zip(ORDER, others, strict=True))))
     return sorted(rows, key=lambda row: row[0].groups > 0)      # exact sentences before ones with gaps
 
@@ -353,7 +357,8 @@ _PHRASES = {phrase: {lang: GAME_PHRASES[lang][tyre] for lang in ORDER} for tyre,
 def _fill(rows, text, lang):
     for pattern, others in rows:
         if found := pattern.fullmatch(text):
-            return others[lang].format(*(_word(g, lang) for g in found.groups()))
+            part = r"\1" if found.groups()[:1] == ("1",) else r"\2"
+            return re.sub(r"\[(.*?)/(.*?)\]", part, others[lang]).format(*(_word(g, lang) for g in found.groups()))
     return None
 
 

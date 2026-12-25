@@ -21,6 +21,16 @@ class Call:
     topic: str = ""          # one of TOPICS, or empty for things that are always said
 
 
+def tidy(number):
+    """One digit after the point, but only if it says something: 6.5, 7."""
+    return f"{number:.1f}".removesuffix(".0")
+
+
+def count(number, word):
+    """1 lap, 2 laps, 1.5 laps."""
+    return f"{tidy(number)} {word}{'' if tidy(number) == '1' else 's'}"
+
+
 def lap_time(ms):
     minutes, rest = divmod(round(ms / 100), 600)
     return f"{minutes}:{rest / 10:04.1f}" if minutes else f"{rest / 10:.1f}"
@@ -205,14 +215,15 @@ class Engineer:
         margin = plan.get("fuel_margin_laps")
         if len(self.burn) < 2:                      # one lap is too little to raise an alarm on
             margin = None
-        if margin is not None and margin < 0 and self._once("fuel_short", now, 180):
-            calls.append(Call(f"Fuel is short by {abs(margin):.1f} laps. Lift and coast.", URGENT, topic="fuel"))
+        if margin is not None and margin <= -0.05 and self._once("fuel_short", now, 180):
+            calls.append(Call(f"Fuel is short by {count(-margin, 'lap')}. Lift and coast.", URGENT, topic="fuel"))
         elif margin is not None and margin > 1.5 and left <= 10 and self._once("fuel_rich", now):
-            calls.append(Call(f"Fuel is good, {margin:.1f} laps in hand. You can push.", topic="fuel"))
+            calls.append(Call(f"Fuel is good, {count(margin, 'lap')} in hand. You can push.", topic="fuel"))
         tyres = plan.get("laps_until_tyres_worn_out")
         if tyres is not None and len(self.wear_rate) >= 2 and 0 < tyres < togo - 1 and tyres <= 5 \
                 and self._once("plan_box", now):
-            calls.append(Call(f"Tyres have about {math.floor(tyres)} laps left in them. Plan to box soon.",
+            calls.append(Call("Tyres have less than a lap left. Box this lap, box, box." if tyres < 1 else
+                              f"Tyres have about {count(math.floor(tyres), 'lap')} left in them. Plan to box soon.",
                               topic="tyres"))
         return calls
 
@@ -293,9 +304,9 @@ class Engineer:
             if text:
                 calls.append(Call(text, URGENT, 5, "flags"))
         if snap.penalties_s > p.penalties_s:
-            calls.append(Call(f"Penalty. {snap.penalties_s} seconds in total.", URGENT, topic="damage"))
+            calls.append(Call(f"Penalty. {count(snap.penalties_s, 'second')} in total.", URGENT, topic="damage"))
         if snap.game == "F1" and snap.warnings > p.warnings and snap.session == "race":
-            calls.append(Call(f"Track limits. That's {snap.warnings} warnings.", topic="damage"))
+            calls.append(Call(f"Track limits. That's {count(snap.warnings, 'warning')}.", topic="damage"))
         step = 10 if snap.game == "F1" else 15
         hurt = [part for part, value in snap.damage.items() if value >= p.damage.get(part, 0) + step
                 or ("fault" in part and part not in p.damage)]
@@ -340,7 +351,7 @@ class Engineer:
             axle = "Fronts" if snap.tyre_temp.index(max(snap.tyre_temp)) < 2 else "Rears"
             calls.append(Call(f"{axle} are overheating. Ease off a little.", topic="tyres"))
         if snap.rain_in_min is not None and p.rain_in_min is None and self._once("rain", now, 300):
-            when = f"in about {snap.rain_in_min} minutes" if snap.rain_in_min else "very soon"
+            when = f"in about {count(snap.rain_in_min, 'minute')}" if snap.rain_in_min else "very soon"
             calls.append(Call(f"Rain expected {when}.", topic="weather"))
         wet_now, wet_before = "rain" in snap.weather or snap.weather == "storm", \
             "rain" in p.weather or p.weather == "storm"

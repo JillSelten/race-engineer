@@ -1,12 +1,13 @@
 """Answers the driver's questions: with Claude if it's signed in, otherwise from simple built-in rules."""
 import json
+import math
 import re
 from collections import deque
 from dataclasses import asdict
 
 import anthropic
 
-from engineer import TIMED, difference, drop_zone, lap_time, off_the_front
+from engineer import TIMED, count, difference, drop_zone, lap_time, off_the_front, tidy
 from language import ENGLISH_NAMES, GAME_PHRASES, keywords, plain, translate
 from style import summary
 
@@ -143,22 +144,26 @@ def local_answer(question, snap, plan, style):
     if snap.game == "F1" and snap.session in TIMED and has("gap", "gaps", "ahead", "behind", "front", "pole", "rival"):
         return standing(snap, plan.get("best_lap_ms"))
     if snap.session in ("practice", "qualifying") and snap.time_left_s > 0 and has("left", "remaining", "long"):
-        return f"{snap.time_left_s / 60:.0f} minutes left." if snap.time_left_s >= 120 else f"{snap.time_left_s:.0f} seconds left."
+        return f"{snap.time_left_s / 60:.0f} minutes left." if snap.time_left_s >= 120 else f"{count(round(snap.time_left_s), 'second')} left."
     if has("fuel", "petrol", "gas"):
         if "laps_of_fuel" not in plan:
             return f"{snap.fuel:.1f} {snap.fuel_unit} in the tank. I need a full lap to work out the range."
-        text = f"Fuel for {plan['laps_of_fuel']:.1f} laps"
+        text = f"Fuel for {count(plan['laps_of_fuel'], 'lap')}"
         if margin is None:
             return text + "."
-        return text + (f", {margin:.1f} more than we need." if margin >= 0
-                       else f", {-margin:.1f} short. Lift and coast.")
+        if abs(margin) < 0.05:
+            return text + ", just enough."
+        return text + (f", {tidy(margin)} more than we need." if margin > 0
+                       else f", {tidy(-margin)} short. Lift and coast.")
     if has("box", "pit", "stop", "strategy"):
         left = plan.get("laps_until_tyres_worn_out")
         if left is None:
             return f"Worst tyre is {max(snap.wear):.0f} percent worn. I need more laps to plan the stop."
         if togo is not None and left >= togo:
             return "Tyres should make it to the end. No stop needed for wear."
-        return f"Tyres have about {int(left)} laps left. Box before then."
+        if left < 1:
+            return "Tyres have less than a lap left. Box this lap, box, box."
+        return f"Tyres have about {count(int(left), 'lap')} left. Box before then."
     if has("tyre", "tyres", "tire", "tires", "wear", "rubber"):
         return (f"Worst tyre is {max(snap.wear):.0f} percent worn, hottest is {max(snap.tyre_temp):.0f} degrees."
                 + (f" {plan['wear_per_lap']:.1f} percent a lap." if "wear_per_lap" in plan else ""))
@@ -172,12 +177,18 @@ def local_answer(question, snap, plan, style):
         return "We have damage: " + ", ".join(snap.damage) + "." if snap.damage else "No damage, car looks good."
     if has("weather", "rain", "wet"):
         if snap.rain_in_min is not None:
-            return f"Rain expected in about {snap.rain_in_min} minutes."
+            return f"Rain expected in about {count(snap.rain_in_min, 'minute')}." if snap.rain_in_min \
+                else "Rain expected very soon."
         return f"It's {snap.weather}, no rain forecast." if snap.weather else "I don't get weather data here."
     if has("position", "place", "where", "p"):
         return f"P{snap.position} of {snap.cars}. {drop_zone(snap)}".strip()
     if has("lap", "laps", "long", "left", "remaining"):
         if has("last", "time", "pace") and not has("left", "remaining"):
             return f"Last lap was {lap_time(snap.last_lap_ms)}." if snap.last_lap_ms > 0 else "No lap time yet."
-        return f"{togo:.0f} laps to go." if togo is not None else f"Lap {snap.lap}."
+        if snap.finished:
+            return "Chequered flag."
+        if togo is None:
+            return f"Lap {snap.lap}."
+        left = math.ceil(togo - 0.01)                   # counts the lap you're on, like the calls at the line
+        return f"{left} laps to go." if left > 1 else "Last lap."
     return "Say again? I can do fuel, tyres, gaps, pit stops, damage, weather, position, laps, corners and setup."

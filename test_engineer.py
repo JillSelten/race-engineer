@@ -22,7 +22,7 @@ import updates
 from accounts import Accounts
 from brain import local_answer, tyre_request
 from coach import Coach, advice
-from engineer import NORMAL, URGENT, Engineer, lap_time
+from engineer import NORMAL, URGENT, Engineer, count, lap_time
 from language import COMMANDS, GAME_PHRASES, HEARD, ORDER, command, keywords, spoken, translate
 from main import PREVIEW, Api
 from records import Records
@@ -829,6 +829,59 @@ class RadioTest(unittest.TestCase):
             for bad in ("", "data:text/html;base64,PGI+", "data:image/png;base64,PGI+", "data:image/png;base64,%%"):
                 self.assertIn("couldn't", Api(None).save_picture("x", bad))
             self.assertEqual(len(saved()), 1)
+
+
+class NumberTest(unittest.TestCase):
+    """1 lap and 2 laps, in whatever is said and in every language."""
+    WRONG = r"\b1 (laps|minutes|seconds|warnings|vueltas|tours|giri|voltas|minutos?|minuti|segundos|secondes|secondi|avisos|avertissements)\b" \
+            r"|\b[02-9] (lap|minute|second|warning)\b|\b0 laps|\.0 (laps|more|short)"
+
+    def calls(self, plan=None, **change):
+        """What is said when something changes, or at the line with these strategy numbers."""
+        eng, before = Engineer(CFG), snap(lap=5, total_laps=20)
+        eng.update(before, 1)
+        eng.burn.extend((2.5, 2.5)), eng.wear_rate.extend((9, 9))
+        after = replace(snap(lap=6, total_laps=20, last_ms=83000) if plan else before, **change)
+        with mock.patch.object(eng, "strategy", return_value=plan) if plan else contextlib.nullcontext():
+            return [c.text for now in range(2, 10) for c in eng.update(after, now)]
+
+    def test_count(self):
+        self.assertEqual([count(n, "lap") for n in (1, 0.96, 1.04, 2, 2.0, 1.5, 0.5)],
+                         ["1 lap", "1 lap", "1 lap", "2 laps", "2 laps", "1.5 laps", "0.5 laps"])
+
+    def test_laps_left(self):
+        ask = lambda togo, **kw: local_answer("how many laps left", replace(snap(), **kw), {"laps_to_go": togo}, {})
+        self.assertEqual([ask(t) for t in (7, 2.6, 2, 1.4, 1, 0.4, 0)],
+                         ["7 laps to go.", "3 laps to go.", "2 laps to go.", "2 laps to go.", "Last lap.", "Last lap.", "Last lap."])
+        self.assertEqual(ask(0, finished=True), "Chequered flag.")
+
+    def test_everything_with_a_number(self):
+        for change, text in (({"warnings": 1}, "Track limits. That's 1 warning."), ({"warnings": 2}, "Track limits. That's 2 warnings."),
+                             ({"penalties_s": 5}, "Penalty. 5 seconds in total."), ({"rain_in_min": 1}, "Rain expected in about 1 minute.")):
+            self.assertIn(text, self.calls(**change))
+        for plan, text in (({"laps_until_tyres_worn_out": 1.8}, "Tyres have about 1 lap left in them. Plan to box soon."),
+                           ({"laps_until_tyres_worn_out": 0.6}, "Tyres have less than a lap left. Box this lap, box, box."),
+                           ({"fuel_margin_laps": -1.0}, "Fuel is short by 1 lap. Lift and coast.")):
+            self.assertIn(text, self.calls({"laps_to_go": 8, **plan}))
+        self.assertFalse([t for t in self.calls({"laps_to_go": 8, "fuel_margin_laps": -0.04}) if "short" in t])
+        said = [t for n in range(1, 4) for change in ("warnings", "penalties_s", "rain_in_min") for t in self.calls(**{change: n})]
+        for some in (0, 0.04, 0.5, 0.96, 1, 1.04, 1.8, 2, 3.5):
+            said += [t for sign in (1, -1) for t in self.calls({"laps_to_go": 8, "fuel_margin_laps": sign * some, "laps_until_tyres_worn_out": some})]
+            for margin in (-1, -0.5, -0.04, 0, 0.04, 1, 1.2):
+                plan = {"laps_to_go": 8, "laps_of_fuel": max(some, 0.5), "fuel_margin_laps": margin, "laps_until_tyres_worn_out": some}
+                said += [local_answer(q, replace(snap(), rain_in_min=int(some)), plan, {}) for q in ("fuel", "box", "rain")]
+            said += [local_answer("laps left", snap(), {"laps_to_go": some}, {}),
+                     local_answer("time left", replace(snap(session=5), time_left_s=some), {}, {})]
+        self.assertGreater(len(set(said)), 40)
+        for lang in ("en", *ORDER):
+            missed = io.StringIO()
+            with contextlib.redirect_stdout(missed):
+                texts = {translate(t, lang) for t in said}
+            self.assertEqual(missed.getvalue(), "")
+            self.assertEqual([t for t in texts if re.search(self.WRONG, t) or re.search(r"[\[\]{}]", t)], [], lang)
+        self.assertEqual(translate("Tyres have about 1 lap left in them. That's 1 warning.", "es"),
+                         "A los neumáticos les queda más o menos una vuelta. Llevas un aviso.")
+        self.assertEqual(translate("Fuel for 6.5 laps, 0.5 short.", "pt"), "Combustível para 6.5 voltas, faltam 0.5.")
 
 
 class LanguageTest(unittest.TestCase):
