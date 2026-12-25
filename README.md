@@ -121,7 +121,7 @@ To run without installing, install [Python 3.13](https://www.python.org/download
 
 To release a new version: raise `VERSION` in `updates.py`, run the tests and `build.ps1`, commit and push, then
 
-    gh release create v1.6 dist/RaceEngineerSetup.exe --title "Race Engineer 1.6" --notes "What's new"
+    gh release create v1.6.1 dist/RaceEngineerSetup.exe --title "Race Engineer 1.6.1" --notes "What's new"
 
 Every installed app offers that release at its next start. The app checks the download against the SHA-256 that GitHub shows for it.
 

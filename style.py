@@ -137,6 +137,8 @@ class Style:
         elif s.fraction < p.fraction - 0.01:
             # Went back. From the start line that's a whole new lap, from anywhere else a flashback.
             self.samples, self.clean = [], s.fraction < 0.03
+        elif s.fraction > p.fraction + 0.05:            # started over, and put down further along
+            self.samples, self.clean = [], False
         if not s.usable:
             self.clean = False
         self.samples.append(s)

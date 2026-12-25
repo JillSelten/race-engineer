@@ -77,7 +77,7 @@ class Spotter:
             return {}
         if not self.trail or math.dist(self.trail[-1][1:], snap.place) > 0.5:
             self.trail.append((snap.clock, *snap.place))
-        while snap.clock - self.trail[0][0] > 8:            # so never the lap before
+        while self.trail and snap.clock - self.trail[0][0] > 8:     # so never the lap before. Empty if you stand still
             self.trail.popleft()
         if len(self.trail) < 3:
             return {}

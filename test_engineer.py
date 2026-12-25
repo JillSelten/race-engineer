@@ -449,6 +449,62 @@ class TimeTrialTest(unittest.TestCase):
                 self.assertEqual(len({l["lap"] for l in rec.session["laps"]}), 2)
                 self.assertEqual(len(style.laps), 2)
 
+    def reset(self, stop, again, uid, runs, tips=0):
+        """Two whole laps, a third one until you press reset, a run-up from halfway round and then a whole lap. Returns what was said when."""
+        d, rec, coach, style, last, heard = F1Decoder(), Recorder(), Coach(), Style(), 0, []
+        slow, t = {4: (10, 20, 0), 7: (12, 20, 0)}, 0.0
+        for part, number, wrong, start, end, session in (("one", 1, {}, 0, 1, 1), ("two", 2, slow, 0, 1, 1), ("dropped", 3, slow, 0, stop, 1),
+                                                         ("run-up", again, slow, 0.6, 1, uid), ("timed", again + 1, slow, 0, 1, uid),
+                                                         ("next", again + 2, {}, 0, 0.05, uid)):
+            lap = make_lap(wrong)
+            begin, finish = (float(np.interp(x, lap["grid"], lap["t"])) for x in (start, end))
+            t = 0.0 if part == "run-up" and uid != 1 else t
+            for ms in np.arange(begin, finish, 80):
+                t += 0.08
+                now = at_time(lap, ms)
+                if part == "run-up":
+                    now["now_ms"] = ms - begin if runs else 0
+                for p in packets(session=18, uid=session, lap=number, last_ms=last, t=t, **now):
+                    d.feed(p)
+                while d.samples:
+                    p = d.samples.popleft()
+                    if rec.feed(p):
+                        coach.lap_done(rec.session, tips)
+                    heard += [(part, text) for text in (coach.feed(p), coach.split(p)) if text]
+                    if part == "run-up":
+                        self.assertIsNone(coach.delta)
+                    style.feed(p)
+            last = int(finish) if part in ("one", "two", "timed") else last
+        self.assertEqual([l["ms"] for l in rec.session["laps"]], [int(make_lap(m)["t"][-1]) for m in ({}, slow, slow)])
+        self.assertEqual(len(style.laps), 3)
+        return heard
+
+    def test_reset_puts_you_halfway_round(self):
+        # "First sector, 71.4 faster" after a reset: the car was put down a bit before the line, with a new lap time.
+        for stop, calls in ((0.1, 0), (0.5, 1), (0.63, 1), (0.9, 2)):
+            for again, uid, runs in ((1, 9, False), (3, 1, False), (3, 1, True), (1, 1, True)):
+                with self.subTest(stop=stop, lap=again, uid=uid, clock_runs=runs):
+                    heard = self.reset(stop, again, uid, runs)
+                    self.assertEqual([part for part, _ in heard], ["two"] * 2 + ["dropped"] * calls + ["timed"] * 2)
+                    for _, text in heard:
+                        self.assertRegex(text, r"same as your best\.$|, 0\.\d slower\.$")
+
+    def test_tips_wait_for_the_lap_after_a_reset(self):
+        for stop in (0.1, 0.5, 0.9):
+            tips = [(part, text) for part, text in self.reset(stop, 1, 9, False, tips=2) if "sector" not in text and "better" not in text]
+            self.assertEqual([part for part, _ in tips if part != "dropped"], ["timed"] * 2, tips)
+
+    def test_reset_close_to_where_you_are(self):
+        r = Race()
+        self.lap(r, 1, 0, (0, 81000, 0))
+        self.lap(r, 2, 81500, (81500, 81000, 0), stop=0.72)
+        r.step(1, lap=2, fraction=0.66, last_ms=81500, trial=(81500, 81000, 0), t=0.0, **self.TRIAL)
+        r.step(1, lap=2, fraction=0.97, last_ms=81500, trial=(81500, 81000, 0), t=1.0, **self.TRIAL)
+        before = len(r.heard)
+        for i, fraction in enumerate((0.01, 0.08, 0.16, 0.24)):
+            r.step(1, lap=3, fraction=fraction, last_ms=81500, trial=(81500, 81000, 0), t=2.0 + i, **self.TRIAL)
+        self.assertEqual(r.heard[before:], [])                      # no lap time, because you didn't do a lap
+
     def test_sector_calls(self):
         slow = {1: (0, 0, 60), 2: (15, 0, 0)}
         _, _, heard = self.drive([(1, {}, 1, 1), (2, slow, 1, 1), (3, {}, 1, 1)])

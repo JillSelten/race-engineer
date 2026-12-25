@@ -252,6 +252,8 @@ class Recorder:
         if abs(points[-1].lap_ms - ms) > 4000:          # that's the time of some other lap
             return False
         at = np.maximum.accumulate([x.fraction for x in points])
+        if np.diff(at).max() > 0.05:                    # started over halfway, so a part of it wasn't driven
+            return False
         on_grid = lambda values: np.interp(GRID, at, values)
         times = np.interp(GRID, [0, *at, 1], np.maximum.accumulate([0, *(min(x.lap_ms, ms) for x in points), ms]))
         whole = lambda values: [int(x) for x in np.rint(values)]

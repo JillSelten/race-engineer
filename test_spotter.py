@@ -234,6 +234,12 @@ class SpotterTest(unittest.TestCase):
         self.assertEqual(Track(lambda t: 8.0).drive(20).drive(3, lambda t: {"A": (0, 3)}).said, [])
         self.assertEqual(Track().drive(20).drive(3, lambda t: {"A": (0, 14)}).said, [])                    # other side of a wide road
 
+    def test_standing_still(self):
+        s, near = Spotter(), around((0.0, 0.0, 0.0), (0.0, 1.0), [(1, 2.0, -30.0, 0.0)])
+        for i in range(400):                            # half a minute on the same spot, with someone behind you
+            s.update(Snapshot("F1", 1, "race", clock=i * 0.08, speed=0.0, place=(0.0, 0.0), near=near))
+        self.assertLess(len(s.trail), 2)
+
     def test_fast_car(self):
         faster = lambda t: {"A": (-150 + 15 * t, 0)}                                               # 54 km/h faster than you
         track = Track().drive(20).drive(9, faster)

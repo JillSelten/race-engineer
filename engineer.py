@@ -153,7 +153,7 @@ class Engineer:
             self.reset(snap)
             p = None
         over_the_line = p and p.lap_fraction > 0.9 and snap.lap_fraction < 0.1
-        started_over = trial and p and (snap.lap < p.lap or (
+        started_over = trial and p and (snap.lap < p.lap or snap.clock < p.clock or (
             abs(snap.lap_fraction - p.lap_fraction) > 0.1 and not over_the_line))
         if p is None or started_over:
             self.prev = snap
