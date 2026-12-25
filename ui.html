@@ -43,6 +43,7 @@ nav button { background: none; border: 0; border-bottom: 3px solid transparent; 
 nav button[aria-selected=true] { color: var(--ink); font-weight: 600; border-color: currentColor; }
 #link { margin-left: auto; color: var(--muted); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 header .plain { white-space: nowrap; }
+#overlay[aria-pressed=true] { background: var(--board); border-color: var(--board); color: var(--chalk); }
 .notices { display: grid; gap: 4px; color: var(--muted); }
 .notices:empty { display: none; }
 
@@ -116,22 +117,22 @@ dt { color: var(--muted); } dd { text-align: right; font-variant-numeric: tabula
 #talk.on { background: var(--marker); color: #14212e; }
 
 /* Review */
-#review { grid-template-rows: auto 1fr; gap: 18px; }
-#review-top { display: flex; align-items: end; gap: 14px 40px; flex-wrap: wrap; }
+#review, #records { grid-template-rows: auto 1fr; gap: 18px; }
+#review-top, #records-top { display: flex; align-items: end; gap: 14px 40px; flex-wrap: wrap; }
 select { background: var(--field); border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; min-width: 0; }
 .stat span { display: block; color: var(--muted); font-size: 15px; }
 .stat b { font-size: 26px; line-height: 1.15; font-weight: 600; }
 #review-body { display: grid; grid-template-columns: 218px minmax(0, 1.15fr) minmax(280px, 1fr); gap: 32px; min-height: 0; }
 #review-body > div { min-height: 0; overflow-y: auto; }
-#laps { display: grid; gap: 2px; margin-top: 10px; padding-right: 8px; }
-#laps button { display: grid; grid-template-columns: 1fr auto; gap: 1px 10px; text-align: left; background: none; border: 0; border-radius: 6px; padding: 7px 10px; }
-#laps button:hover { background: var(--field); }
-#laps button[aria-pressed=true] { background: var(--board); color: var(--chalk); }
-#laps b { font-weight: 600; font-variant-numeric: tabular-nums; }
-#laps small { font-size: 14px; color: var(--muted); grid-column: 1 / -1; }
-#laps [aria-pressed=true] small { color: var(--board-soft); }
-#laps i { grid-column: 1 / -1; height: 5px; border-radius: 0 3px 3px 0; background: var(--same); margin: 3px 0 2px; min-width: 2px; }
-#laps [aria-pressed=true] i { background: var(--board-soft); }
+.pick { display: grid; gap: 2px; margin-top: 10px; padding-right: 8px; }
+.pick button { display: grid; grid-template-columns: 1fr auto; gap: 1px 10px; text-align: left; background: none; border: 0; border-radius: 6px; padding: 7px 10px; }
+.pick button:hover { background: var(--field); }
+.pick button[aria-pressed=true] { background: var(--board); color: var(--chalk); }
+.pick b { font-weight: 600; font-variant-numeric: tabular-nums; }
+.pick small { font-size: 14px; color: var(--muted); grid-column: 1 / -1; }
+.pick [aria-pressed=true] small { color: var(--board-soft); }
+.pick i { grid-column: 1 / -1; height: 5px; border-radius: 0 3px 3px 0; background: var(--same); margin: 3px 0 2px; min-width: 2px; }
+.pick [aria-pressed=true] i { background: var(--board-soft); }
 #charts { display: grid; grid-template-rows: minmax(210px, 1fr) auto; gap: 14px; padding-right: 4px; }
 #map { width: 100%; height: 100%; min-height: 0; display: block; }
 #map path { fill: none; stroke-width: 9; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
@@ -157,6 +158,48 @@ select { background: var(--field); border: 1px solid var(--line); border-radius:
 .corner em { font-style: normal; font-weight: 600; font-size: 22px; line-height: 1; padding-left: 9px; border-left: 5px solid var(--c); }
 .corner small { display: block; font-size: 14px; color: var(--muted); }
 .corner b { font-weight: 600; font-size: 18px; font-variant-numeric: tabular-nums; }
+
+#picture-note { align-self: center; color: var(--muted); }
+
+/* Records */
+#records-body { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 40px; min-height: 0; }
+#records-body > div { min-height: 0; overflow-y: auto; align-content: start; }
+#record { display: grid; gap: 26px; padding-right: 10px; }
+#record-board { background: var(--board); color: var(--chalk); border-radius: 14px; padding: 24px 28px 22px; }
+#record-board p { color: var(--board-soft); max-width: 60ch; }
+#record-time { font-size: 92px; line-height: 1; font-weight: 700; font-stretch: 75%; color: var(--marker); font-variant-numeric: tabular-nums; margin: 6px 0 10px; }
+#progress { width: 100%; height: 190px; display: block; margin-top: 10px; }
+#progress path { fill: none; stroke: var(--ink); stroke-width: 2; stroke-linejoin: round; }
+#progress circle { fill: var(--ink); stroke: var(--ground); stroke-width: 2; }
+#progress circle.best { fill: var(--other); }
+#progress circle.hit { fill: transparent; stroke: none; }
+#progress line { stroke: var(--line); }
+#progress text { font-size: 14px; fill: var(--muted); font-variant-numeric: tabular-nums; }
+
+/* The overlay on top of the game is this same page, with only the board and the last message. */
+#caption { display: none; }
+[data-overlay] { color-scheme: dark; }
+[data-overlay] body { background: var(--board); cursor: move; user-select: none; }
+[data-overlay] :is(#login, header, .notices, #car, #radio, #review, #records, #setup, #demos, #wait-udp, #rows i) { display: none !important; }
+[data-overlay] #app { padding: 0; }
+[data-overlay] #race { grid-template-columns: 1fr; }
+[data-overlay] .left { grid-template-rows: minmax(0, 1fr) auto; gap: 0; overflow: hidden; }
+[data-overlay] #board { border-radius: 0; min-height: 0; padding: 6px 16px; }
+[data-overlay] #board.flagged { padding-top: 26px; }
+[data-overlay] #flag { padding: 1px 16px; font-size: 15px; }
+[data-overlay] #waiting h2 { font-size: 22px; margin: 0; }
+[data-overlay] #waiting p { margin: 0; }
+[data-overlay] #numbers { gap: 20px; }
+[data-overlay] #position { font-size: 76px; }
+[data-overlay] .flagged #position { font-size: 62px; }
+[data-overlay] #position.time { font-size: 50px; }
+[data-overlay] #position.time::after { margin-top: 5px; font-size: 13px; }
+[data-overlay] #rows { grid-template-columns: auto auto; justify-content: start; gap: 6px 20px; }
+[data-overlay] #rows > div { grid-template-columns: 44px auto; gap: 6px; }
+[data-overlay] #rows > div:nth-child(3):last-child { grid-column: 2; }      /* the gaps under each other */
+[data-overlay] #rows span { font-size: 14px; }
+[data-overlay] #rows b { font-size: 25px; }
+[data-overlay] #caption { display: grid; align-items: center; height: 46px; padding: 0 16px; background: #101b26; font-size: 15px; line-height: 1.25; }
 
 /* Setup */
 #setup > div { min-height: 0; overflow-y: auto; padding-right: 10px; display: grid; gap: 28px; align-content: start; }
@@ -222,10 +265,12 @@ dialog::backdrop { background: rgb(8 20 32 / .5); }
   <nav role="tablist">
     <button role="tab" id="tab-race" aria-controls="race" aria-selected="true">Live</button>
     <button role="tab" id="tab-review" aria-controls="review" aria-selected="false">Review</button>
+    <button role="tab" id="tab-records" aria-controls="records" aria-selected="false">Records</button>
     <button role="tab" id="tab-setup" aria-controls="setup" aria-selected="false">Driving and setup</button>
   </nav>
   <span id="link">Starting</span>
   <button class="plain" id="stop-demo" hidden>Stop demo</button>
+  <button class="plain" id="overlay" aria-pressed="false" title="A small board on top of your game">Overlay</button>
   <button class="plain" id="open-settings">Settings</button>
 </header>
 <div class="notices" role="status"></div>
@@ -249,6 +294,7 @@ dialog::backdrop { background: rgb(8 20 32 / .5); }
         <div><h2>Tyre wear</h2><div id="tyres"></div></div>
         <div><h2>Car</h2><dl id="facts"></dl></div>
       </div>
+      <p id="caption"></p>
     </div>
     <div id="radio">
       <h2>Radio</h2>
@@ -271,9 +317,10 @@ dialog::backdrop { background: rgb(8 20 32 / .5); }
       <div class="stat"><span>Typical lap</span><b id="stat-typical"></b></div>
       <div class="stat" title="Your fastest time through every corner, added up"><span>Best corners together</span><b id="stat-ideal"></b></div>
       <div class="stat" id="stat-places-box"><span>Start to finish</span><b id="stat-places"></b></div>
+      <button class="plain" id="save-picture">Save as picture</button><span id="picture-note" role="status"></span>
     </div>
     <div id="review-body">
-      <div><h2>Laps</h2><div id="laps"></div></div>
+      <div><h2>Laps</h2><div id="laps" class="pick"></div></div>
       <div id="charts">
         <svg id="map" role="img" aria-label="Track map, coloured by time lost and gained"></svg>
         <div>
@@ -290,6 +337,26 @@ dialog::backdrop { background: rgb(8 20 32 / .5); }
         </div>
       </div>
       <div id="corners"></div>
+    </div>
+  </section>
+
+  <section class="view" id="records" role="tabpanel" aria-labelledby="tab-records" hidden>
+    <div id="no-records">
+      <h2>No records yet</h2>
+      <p class="muted">Finish a clean lap in F1 or Assetto Corsa and your best time for that track stays here. Demo laps don't count.</p>
+    </div>
+    <div id="records-top">
+      <div class="stat"><span>Laps driven</span><b id="total-laps"></b></div>
+      <div class="stat"><span>Distance</span><b id="total-distance"></b></div>
+      <div class="stat"><span>Tracks</span><b id="total-tracks"></b></div>
+    </div>
+    <div id="records-body">
+      <div><h2>Your best laps</h2><div id="tracks" class="pick"></div></div>
+      <div id="record">
+        <div id="record-board"><h2 id="record-track"></h2><div id="record-time"></div><p id="record-note"></p></div>
+        <section><h2>Best lap per session</h2><svg id="progress" role="img"></svg><p id="progress-note" class="muted"></p></section>
+        <section><h2>Latest sessions here</h2><table><tbody id="record-sessions"></tbody></table></section>
+      </div>
     </div>
   </section>
 
@@ -316,12 +383,15 @@ dialog::backdrop { background: rgb(8 20 32 / .5); }
       <div class="field"><label for="s-device">I drive with a</label><select id="s-device" data-set="drive_with"></select></div>
       <div class="field"><label for="s-units">Units</label><select id="s-units" data-set="units">
         <option value="metric">km/h and °C</option><option value="imperial">mph and °F</option></select></div>
+      <label class="tick" style="margin-top:12px"><input type="checkbox" data-set="overlay">Show a small board on top of the game</label>
+      <p class="note">Drag it where you want it. If you can't see it in the game, set the game to windowed or borderless.</p>
     </section>
     <section><h3>Voice</h3>
       <div class="field"><label for="s-language">Language</label><select id="s-language" data-set="language"></select></div>
       <div class="field"><label for="s-voice">Voice</label><select id="s-voice" data-set="voice.name"></select><button class="plain" id="preview">Listen</button></div>
       <div class="field"><label for="s-volume">Volume</label><input type="range" id="s-volume" data-set="voice.volume" min="0" max="1" step="0.05"><output id="volume-out"></output></div>
       <div class="field"><label for="s-speed">Speaking speed</label><input type="range" id="s-speed" data-set="voice.speed" min="0.7" max="1.5" step="0.05"><output id="speed-out"></output></div>
+      <div class="field"><label for="s-radio">Radio sound</label><select id="s-radio" data-set="voice.radio"></select></div>
       <div class="field"><label for="s-output">Speaker</label><select id="s-output" data-set="voice.output"></select></div>
       <p class="note" id="language-note"></p>
     </section>
@@ -330,6 +400,7 @@ dialog::backdrop { background: rgb(8 20 32 / .5); }
       <div class="field"><label for="s-input">Microphone</label><select id="s-input" data-set="voice.input"></select></div>
       <label class="tick" style="margin-top:12px"><input type="checkbox" data-set="claude">Let Claude answer my questions</label>
       <p class="note" id="claude-note"></p>
+      <p class="note">Say "say that again" to repeat the last message, "be quiet" for only the important calls, and "talk to me" to hear everything.</p>
     </section>
     <section><h3>What your engineer tells you</h3>
       <div id="topics"></div>
@@ -368,6 +439,7 @@ const el = (tag, text, cls) => { const e = document.createElement(tag); if (text
 const svg = (tag, attrs, text) => { const e = document.createElementNS("http://www.w3.org/2000/svg", tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (text != null) e.textContent = text; return e; };
 const put = (id, text) => { if ($(id).textContent !== text) $(id).textContent = text; };
 const option = (value, name) => { const o = el("option", name); o.value = value; return o; };
+const overlay = "overlay" in document.documentElement.dataset, date = iso => { const d = new Date(iso); return `${d.getDate()} ${d.toLocaleString("en", {month: "short"})} ${d.getFullYear()}`; };
 let api, driver, live = false, view = "race", seen = 0, styleShown = "", talkName = "", units = "metric";
 
 /* ---- login */
@@ -414,7 +486,7 @@ function showRace(s) {
   $("waiting").hidden = !!r; $("numbers").hidden = $("car").hidden = !r;
   $("flag").hidden = !(r && r.flag); $("board").classList.toggle("flagged", !!(r && r.flag));
   if (!r) {
-    put("wait-game", `Start ${{auto: "F1 or Assetto Corsa", f1: "F1", ac: "Assetto Corsa"}[s.game]} and get out on track. I'll pick you up on my own.`);
+    put("wait-game", overlay ? "I wake up when you drive." : `Start ${{auto: "F1 or Assetto Corsa", f1: "F1", ac: "Assetto Corsa"}[s.game]} and get out on track. I'll pick you up on my own.`);
     $("wait-udp").hidden = s.game === "ac";
     return;
   }
@@ -472,7 +544,7 @@ function showRadio(messages) {
 }
 
 /* ---- review */
-let reviewShown = "", current = null, choice = "race", shown = null;
+let recordsShown = "", reviewShown = "", current = null, choice = "race", shown = null;
 const clock = ms => { const s = Math.round(ms) / 1000, m = Math.floor(s / 60); return m ? m + ":" + (s - 60 * m).toFixed(3).padStart(6, "0") : s.toFixed(3); };
 const signed = s => (s > 0 ? "+" : s < 0 ? "−" : "") + Math.abs(s).toFixed(2) + " s";
 const colour = d => d >= .1 ? "--lost" : d >= .02 ? "--lost-little" : d > -.02 ? "--same" : d > -.1 ? "--won-little" : "--won";
@@ -490,7 +562,91 @@ async function loadReview() {
   const r = await api.review(current, choice);
   if (r) { shown = r; choice = r.choice; drawReview(r); }
 }
+/* A picture of this review to share, always in the dark look. */
+const PICTURE = {"--lost": "#eb6263", "--lost-little": "#9c4a50", "--same": "#4a5d6e", "--won-little": "#2f649c", "--won": "#338ced"};
+function drawPicture(r) {
+  const c = el("canvas"), W = 1200, H = 675, L = 470; c.width = W * 1.5; c.height = H * 1.5;
+  const g = c.getContext("2d"); g.scale(1.5, 1.5); g.textBaseline = "alphabetic";
+  const say = (text, x, y, size, colour, weight = 400, most = 9999, narrow = false) => {
+    g.fillStyle = colour; g.fontStretch = narrow ? "condensed" : "normal";
+    do g.font = `${weight} ${size}px Bahnschrift, "Segoe UI", sans-serif`; while (g.measureText(text).width > most && --size > 12);
+    g.fillText(text, x, y);
+  };
+  g.fillStyle = "#101b26"; g.fillRect(0, 0, W, H); g.fillStyle = "#174a76"; g.fillRect(0, 0, L, H);
+  const [name, ...when] = r.title.split(", ");
+  say(name, 44, 84, 46, "#f7fafc", 600, L - 88); say(when.join(", "), 44, 118, 21, "#b3cde2", 400, L - 88);
+  say(clock(r.best.ms), 40, 276, 124, "#ffd84a", 700, L - 84, true); say("Best lap", 44, 312, 21, "#b3cde2");
+  const facts = [["Typical lap", clock(r.typical_ms)], ["Best corners together", r.ideal_ms ? clock(r.ideal_ms) : ""], ["Start to finish", r.positions ? `P${r.positions[0]} to P${r.positions[1]}` : ""]].filter(f => f[1]);
+  facts.forEach(([k, v], i) => { say(k, 44, 392 + 62 * i, 19, "#b3cde2"); say(v, 44, 420 + 62 * i, 28, "#f7fafc", 600); });
+  say(driver, 44, H - 34, 21, "#f7fafc", 600, 240); g.textAlign = "right"; say("Race Engineer", L - 36, H - 34, 19, "#b3cde2"); g.textAlign = "left";
+  const lost = r.sections.filter(s => s.delta >= .02).sort((a, b) => b.delta - a.delta).slice(0, 3), high = lost.length ? 430 : H - 60;
+  if (r.map.length) {
+    const at = fit(r.map, W - L, high, 52).map(([x, y]) => [x + L, y + 20]);
+    g.lineWidth = 11; g.lineJoin = g.lineCap = "round";
+    for (const s of r.sections.length ? r.sections : [{from: 0, to: at.length - 1, delta: 0}]) {
+      g.strokeStyle = PICTURE[colour(s.delta)]; g.beginPath(); at.slice(s.from, s.to + 1).forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y)); g.stroke();
+    }
+    g.textAlign = "center"; g.textBaseline = "middle";
+    for (const s of r.sections) say(s.corner, ...label(at, s.at, 25), 19, Math.abs(s.delta) < .02 ? "#97a7b5" : "#e8eef3", 600);
+    g.textAlign = "left"; g.textBaseline = "alphabetic";
+  }
+  if (lost.length) say(`Where the time went, compared with ${r.against}`, L + 44, 500, 19, "#97a7b5", 400, W - L - 88);
+  lost.forEach((s, i) => {
+    const y = 540 + 42 * i; g.fillStyle = PICTURE[colour(s.delta)]; g.fillRect(L + 44, y - 22, 6, 28);
+    say("Corner " + s.corner, L + 62, y, 22, "#e8eef3", 600); say(signed(s.delta), L + 176, y, 22, "#e8eef3", 600); say(s.why, L + 276, y, 20, "#97a7b5", 400, W - L - 316);
+  });
+  return c.toDataURL("image/png");
+}
+async function savePicture() {
+  const note = $("picture-note"), error = await api.save_picture(shown.title, drawPicture(shown));
+  if (error) { note.textContent = error; return; }
+  const open = el("button", "Open folder", "link"); open.onclick = () => api.open_pictures();
+  note.replaceChildren("Saved in your Pictures. ", open);
+}
+
+/* ---- records */
+let record = null;
+async function loadRecords() {
+  const all = await api.records(), id = t => [t.game, t.track, t.car].join("|");
+  $("no-records").hidden = !!all.length; $("records-top").hidden = $("records-body").hidden = !all.length;
+  if (!all.length) return;
+  const sum = k => all.reduce((n, t) => n + t[k], 0), far = sum("metres") / 1000 * (units === "imperial" ? .621 : 1);
+  put("total-laps", sum("laps").toLocaleString("en")); put("total-tracks", String(new Set(all.map(t => t.game + t.track)).size));
+  put("total-distance", Math.round(far).toLocaleString("en") + (units === "imperial" ? " miles" : " km"));
+  const nice = s => s.replace(/^ks_/, "").replaceAll("_", " "), now = all.find(t => id(t) === record) || all[0]; record = id(now);
+  $("tracks").replaceChildren(...all.map(t => {
+    const b = el("button"); b.setAttribute("aria-pressed", id(t) === record);
+    b.append(el("span", nice(t.track), "cap"), el("b", clock(t.ms)), el("small", [t.game, t.car && nice(t.car)].filter(Boolean).join(", ")));
+    b.onclick = () => { record = id(t); loadRecords(); };
+    return b;
+  }));
+  const first = now.sessions[0][1], won = (first - now.ms) / 1000, tyre = now.tyre && now.tyre !== "unknown" ? `, ${now.tyre} tyres` : "";
+  put("record-track", nice(now.track)); $("record-track").className = "cap"; put("record-time", clock(now.ms));
+  put("record-note", `Set on ${date(now.when)}, ${now.kind}${tyre}. You've done ${now.laps} lap${now.laps === 1 ? "" : "s"} here.` + (won >= .01 ? ` That's ${won.toFixed(2)} seconds faster than your first session.` : ""));
+  drawProgress(now);
+  $("record-sessions").replaceChildren(...now.sessions.slice(-8).reverse().map(([when, ms]) => {
+    const row = el("tr", null, ms === now.ms ? "new" : ""); row.append(el("td", date(when)), el("td", clock(ms) + (ms === now.ms ? "" : `, ${signed((ms - now.ms) / 1000)}`))); return row;
+  }));
+}
+function drawProgress(t) {
+  const box = $("progress"), all = t.sessions.map(s => s[1]), n = all.length; box.replaceChildren();
+  box.style.display = n > 1 ? "" : "none";
+  put("progress-note", n > 1 ? "Lower is faster. The yellow dot is your record." : "Drive another session here and you'll see your progress.");
+  if (n < 2) return;
+  const w = box.clientWidth || 600, h = 190, left = 74, top = 14, bottom = 30, low = Math.min(...all), high = Math.max(...all, low + 200);
+  const x = i => left + 10 + (w - left - 24) * i / (n - 1), y = ms => h - bottom - (h - top - bottom) * (ms - low) / (high - low);
+  box.setAttribute("viewBox", `0 0 ${w} ${h}`); box.setAttribute("aria-label", `Best lap per session, from ${clock(all[0])} to ${clock(all[n - 1])}. Your record is ${clock(t.ms)}.`);
+  for (const ms of [low, high]) box.append(svg("line", {x1: left, x2: w, y1: y(ms), y2: y(ms)}), svg("text", {x: left - 8, y: y(ms) + 5, "text-anchor": "end"}, clock(ms)));
+  box.append(svg("path", {d: "M" + all.map((ms, i) => x(i).toFixed(1) + " " + y(ms).toFixed(1)).join("L")}));
+  all.forEach((ms, i) => {
+    const hit = svg("circle", {class: "hit", cx: x(i), cy: y(ms), r: 16}); hit.append(svg("title", {}, `${clock(ms)}, ${date(t.sessions[i][0])}`));
+    box.append(svg("circle", {class: ms === t.ms ? "best" : "", cx: x(i), cy: y(ms), r: 6}), hit);
+  });
+  box.append(svg("text", {x: x(0) - 6, y: h - 6}, date(t.sessions[0][0])), svg("text", {x: w - 4, y: h - 6, "text-anchor": "end"}, date(t.sessions[n - 1][0])));
+}
+
 function drawReview(r) {
+  $("save-picture").disabled = !r.best; $("picture-note").replaceChildren();
   put("stat-best", r.best ? clock(r.best.ms) : "–"); put("stat-typical", r.typical_ms ? clock(r.typical_ms) : "–");
   put("stat-ideal", r.ideal_ms ? clock(r.ideal_ms) : "–");
   $("stat-places-box").hidden = !r.positions; if (r.positions) put("stat-places", `P${r.positions[0]} to P${r.positions[1]}`);
@@ -517,16 +673,25 @@ function hoverable(e, corner) {
   e.onpointerenter = e.onfocus = () => light(corner); e.onpointerleave = e.onblur = () => light(null);
   return e;
 }
-function drawMap(r) {
-  const map = $("map"), pts = r.map; map.replaceChildren();
-  map.style.display = $("map-legend").style.display = pts.length ? "" : "none";
-  if (!pts.length) return;
-  const w = map.clientWidth || 400, h = map.clientHeight || 260, pad = 34;
+function fit(pts, w, h, pad) {
   const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]), [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
   // Turn the track on its side when that fills the space better.
   const turn = (x1 - x0 > y1 - y0) !== (w > h), bw = turn ? y1 - y0 : x1 - x0, bh = turn ? x1 - x0 : y1 - y0;
   const k = Math.min((w - 2 * pad) / bw, (h - 2 * pad) / bh);
-  const at = pts.map(([x, y]) => { const [a, b] = turn ? [y1 - y, x - x0] : [x - x0, y - y0]; return [(w - bw * k) / 2 + a * k, (h - bh * k) / 2 + b * k]; });
+  return pts.map(([x, y]) => { const [a, b] = turn ? [y1 - y, x - x0] : [x - x0, y - y0]; return [(w - bw * k) / 2 + a * k, (h - bh * k) / 2 + b * k]; });
+}
+function label(at, i, away) {
+  // Put the number on the outside of the bend, away from where the track curls.
+  const c = at[i], a = at[Math.max(0, i - 9)], b = at[Math.min(at.length - 1, i + 9)];
+  let dx = c[0] - (a[0] + b[0]) / 2, dy = c[1] - (a[1] + b[1]) / 2, len = Math.hypot(dx, dy);
+  if (len < .5) { dx = b[1] - a[1]; dy = a[0] - b[0]; len = Math.hypot(dx, dy) || 1; }
+  return [c[0] + away * dx / len, c[1] + away * dy / len];
+}
+function drawMap(r) {
+  const map = $("map"), pts = r.map; map.replaceChildren();
+  map.style.display = $("map-legend").style.display = pts.length ? "" : "none";
+  if (!pts.length) return;
+  const w = map.clientWidth || 400, h = map.clientHeight || 260, at = fit(pts, w, h, 34);
   const line = (a, b) => "M" + at.slice(a, b + 1).map(p => p[0].toFixed(1) + " " + p[1].toFixed(1)).join("L");
   map.setAttribute("viewBox", `0 0 ${w} ${h}`);
   if (!r.sections.length) map.append(svg("path", {d: line(0, at.length - 1), style: "stroke:var(--same)"}));
@@ -534,11 +699,8 @@ function drawMap(r) {
   const [sx, sy] = at[0], [tx, ty] = at[3], n = Math.hypot(tx - sx, ty - sy) || 1, ox = -(ty - sy) / n * 11, oy = (tx - sx) / n * 11;
   map.append(svg("line", {class: "start", x1: sx - ox, y1: sy - oy, x2: sx + ox, y2: sy + oy}));
   for (const s of r.sections) {
-    // Put the number on the outside of the bend, away from where the track curls.
-    const c = at[s.at], a = at[Math.max(0, s.at - 9)], b = at[Math.min(at.length - 1, s.at + 9)];
-    let dx = c[0] - (a[0] + b[0]) / 2, dy = c[1] - (a[1] + b[1]) / 2, len = Math.hypot(dx, dy);
-    if (len < .5) { dx = b[1] - a[1]; dy = a[0] - b[0]; len = Math.hypot(dx, dy) || 1; }
-    map.append(svg("text", {x: c[0] + 20 * dx / len, y: c[1] + 20 * dy / len, class: Math.abs(s.delta) < .02 ? "quiet" : ""}, s.corner));
+    const [x, y] = label(at, s.at, 20);
+    map.append(svg("text", {x, y, class: Math.abs(s.delta) < .02 ? "quiet" : ""}, s.corner));
     map.append(hoverable(svg("path", {d: line(s.from, s.to), class: "hit"}), s.corner));
   }
 }
@@ -659,7 +821,8 @@ async function poll() {
       } else { document.documentElement.removeAttribute("data-look"); await showLogin(); }
     }
     if (driver) {
-      if (units !== s.units) { units = s.units; reviewShown = ""; }
+      if (units !== s.units) { units = s.units; reviewShown = recordsShown = ""; }
+      $("overlay").setAttribute("aria-pressed", s.overlay);
       document.documentElement.dataset.look = s.look;
       showRace(s); showRadio(s.radio); showStyle(s.style);
       const r = s.race, where = r ? `${r.game}, ${r.track}` : "";
@@ -669,6 +832,7 @@ async function poll() {
       talkName = s.talk;
       put("talk", s.listening ? "Listening" : `Hold ${talkName} to talk`);
       const now = JSON.stringify(s.review);
+      if (view === "records" && now + driver !== recordsShown) { recordsShown = now + driver; await loadRecords(); }
       if (view === "review" && now !== reviewShown) {
         const before = reviewShown ? JSON.parse(reviewShown)[1] : null; reviewShown = now;
         await loadReviews(s.review[1] !== before ? s.review[1] : null);     // jump along when a new session starts
@@ -678,10 +842,25 @@ async function poll() {
   setTimeout(poll, 200);
 }
 
+/* The overlay only follows the board and shows what was said last. */
+async function pollOverlay(said = "", until = 0) {
+  try {
+    const s = await api.state(seen);
+    $("app").hidden = !s.driver;
+    if (s.driver) {
+      showRace(s);
+      for (const m of s.radio) { seen = m.id; if (m.who === "engineer") { said = m.text; until = Date.now() + 9000; } }
+    }
+    put("caption", s.listening ? "Listening" : Date.now() < until ? said : "");
+  } catch (e) { console.error(e); }
+  setTimeout(() => pollOverlay(said, until), 200);
+}
+
 function pick(to) {
   view = to;
-  for (const v of ["race", "review", "setup"]) { $(v).hidden = v !== view; $("tab-" + v).setAttribute("aria-selected", v === view); }
+  for (const v of ["race", "review", "records", "setup"]) { $(v).hidden = v !== view; $("tab-" + v).setAttribute("aria-selected", v === view); }
   if (view === "race") $("log").scrollTop = $("log").scrollHeight;
+  if (view === "records") recordsShown = "";
   if (view === "review") reviewShown = reviewShown && shown ? reviewShown : "";
   if (view === "review" && shown && current) requestAnimationFrame(() => drawReview(shown));
 }
@@ -690,6 +869,7 @@ function pick(to) {
 async function fillSettings() {
   const s = await api.settings(), v = s.values, value = path => path.split(".").reduce((o, k) => o[k], v);
   $("s-device").replaceChildren(...Object.entries(s.devices).map(([id, name]) => option(id, name)));
+  $("s-radio").replaceChildren(...Object.entries(s.radio).map(([id, name]) => option(id, name)));
   $("s-language").replaceChildren(...Object.entries(s.languages).map(([id, name]) => option(id, name)));
   $("s-voice").replaceChildren(...Object.entries(s.voices).map(([id, name]) => option(id, name)));
   for (const [id, list, saved] of [["s-output", s.speakers, v.voice.output], ["s-input", s.microphones, v.voice.input]])
@@ -740,12 +920,14 @@ async function installUpdate() {
 
 window.addEventListener("pywebviewready", () => {
   api = window.pywebview.api;
-  for (const v of ["race", "review", "setup"]) $("tab-" + v).onclick = () => pick(v);
+  if (overlay) { $("waiting").querySelector("h2").textContent = "Drag me where you like"; pollOverlay(); return; }
+  for (const v of ["race", "review", "records", "setup"]) $("tab-" + v).onclick = () => pick(v);
   $("new-driver").onclick = () => loginForm(null); $("login-back").onclick = loginList; $("login-form").onsubmit = submitLogin;
   $("start-demo").onclick = () => api.demo(true); $("start-qualifying").onclick = () => api.demo(true, "qualifying"); $("stop-demo").onclick = () => api.demo(false);
   $("open-settings").onclick = async () => { await fillSettings(); $("settings").showModal(); $("settings-body").scrollTop = 0; };
   $("close-settings").onclick = () => $("settings").close(); $("sign-out").onclick = () => api.sign_out();
-  $("preview").onclick = () => api.preview();
+  $("preview").onclick = () => api.preview(); $("save-picture").onclick = savePicture;
+  $("overlay").onclick = () => api.change("overlay", $("overlay").getAttribute("aria-pressed") !== "true");
   $("find-update").onclick = () => findUpdate(false); $("update-go").onclick = installUpdate;
   $("update-later").onclick = () => $("update").close(); $("update").oncancel = e => { if ($("update-go").disabled) e.preventDefault(); };
   $("session").onchange = () => { current = $("session").value; choice = "race"; loadReview(); };
@@ -758,7 +940,7 @@ window.addEventListener("pywebviewready", () => {
   let resized;
   window.addEventListener("resize", () => {
     $("log").scrollTop = $("log").scrollHeight; clearTimeout(resized);
-    resized = setTimeout(() => { if (view === "review" && shown) drawReview(shown); }, 120);
+    resized = setTimeout(() => { if (view === "review" && shown) drawReview(shown); if (view === "records") loadRecords(); }, 120);
   });
   window.addEventListener("blur", () => { api.typing(false); api.talk(false); });
   window.addEventListener("focus", () => { if (document.activeElement === $("ask")) api.typing(true); });

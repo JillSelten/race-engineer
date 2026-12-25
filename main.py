@@ -1,7 +1,10 @@
 """AI race engineer for F1 24 / F1 25 and Assetto Corsa. Run: python main.py"""
+import base64
 import copy
+import ctypes
 import json
 import os
+import re
 import sys
 import threading
 import time
@@ -15,14 +18,16 @@ from accounts import DATA, Accounts
 from brain import Brain
 from coach import Coach
 from engineer import NORMAL, TIMED, TOPICS, URGENT, Engineer, lap_time
-from language import ENGLISH_NAMES, LANGUAGES, translate
+from language import ENGLISH_NAMES, LANGUAGES, command, translate
+from records import Records
 from review import Recorder, brief, review, title
 from style import Style
 from telemetry import ACSource, F1Source
-from voice import (DEVICES, RATE, VOICES, Ears, Speaker, binding_down, binding_name, guess_device,
+from voice import (DEVICES, RADIO, RATE, VOICES, Ears, Speaker, binding_down, binding_name, guess_device,
                    learn_binding, record_while, sound_devices, voices_for)
 
 HERE = Path(__file__).parent
+OVERLAY = (430, 142)        # size of the small board on top of the game
 PREVIEW = "Radio check. Box this lap for softs, you're doing a great job."
 
 
@@ -38,7 +43,8 @@ class App:
         self.asking = threading.Lock()
         self.ears_status = "Getting the microphone ready"
         self.listening = self.button_held = self.typing = self.learning = False
-        self.driver = self.name = None
+        self.driver = self.name = self.overlay = None
+        self.overlay_moved = 0
         self._clear()
 
     def _clear(self):
@@ -48,6 +54,7 @@ class App:
         self.my_recorder = self.recorder = Recorder()
         self.demo_recorder, self.coach = None, Coach()
         self.titles = {}
+        self.records, self.quiet, self.engineer.name = Records(), False, ""
         self.report = self._report()
         self.brief, self.review_version = brief(None), 0
         self.snap, self.plan, self.live = None, {}, False
@@ -76,9 +83,13 @@ class App:
             folder = self.accounts.folder(driver)
             self.my_style = self.style = Style(folder / "style.json")
             self.my_recorder = self.recorder = Recorder(folder / "sessions")
+            self.records = self._records(folder / "records.json")
             self.report = self._report()
             self.driver, self.name = driver, name
+            first = name.split()[0]
+            self.engineer.name = first if first.isalpha() else ""
         self.brain.connect()
+        self.show_overlay()
 
     def sign_out(self):
         with self.lock:
@@ -86,10 +97,53 @@ class App:
                 self.demo_stop.set()
             self.driver = self.name = None
             self._clear()
+        self.show_overlay()
+
+    def _records(self, path):
+        first_time, records = not path.exists(), Records(path)
+        if first_time:                               # fill it from the reviews of before there were records
+            for session in filter(None, map(self.my_recorder.load, reversed(self.my_recorder.saved()))):
+                for lap in session["laps"] if session["game"] == "F1" else []:
+                    records.add(session, lap)
+        return records
+
+    # ---- the small board on top of the game
+
+    def show_overlay(self):
+        if not self.overlay:
+            return
+        if self.driver and self.cfg["overlay"]:
+            import webview
+            at = self.cfg["overlay_at"]
+            seen = at and any(s.x <= at[0] + 40 < s.x + s.width and s.y <= at[1] + 20 < s.y + s.height for s in webview.screens)
+            if not seen:                             # the first time, or that screen isn't connected any more
+                main_screen = webview.screens[0]
+                at = main_screen.x + (main_screen.width - OVERLAY[0]) // 2, main_screen.y + 16
+            self.overlay.move(*at)
+        from System import Action
+        window, shown = self.overlay.native, bool(self.driver and self.cfg["overlay"])
+
+        def switch():
+            window.Visible = shown                   # overlay.show() would also take the focus away from the game
+            handle, user32 = window.Handle.ToInt32(), ctypes.windll.user32
+            # Out of the taskbar and Alt+Tab, and a click on it doesn't take the focus either.
+            user32.SetWindowLongW(handle, -20, user32.GetWindowLongW(handle, -20) | 0x80 | 0x8000000)
+        window.Invoke(Action(switch))
+
+    def overlay_at(self, x, y):
+        before = self.cfg["overlay_at"] or (-9999, -9999)
+        if self.overlay and self.driver and self.cfg["overlay"] and max(abs(x - before[0]), abs(y - before[1])) > 2:
+            self.cfg["overlay_at"], self.overlay_moved = [int(x), int(y)], time.monotonic()
 
     # ---- questions
 
     def ask(self, question):
+        order = command(question, self.cfg["language"])
+        if order:
+            answer = self.obey(order)
+            self.log("driver", question)
+            self.speaker.say(answer, URGENT, ttl=30)
+            return
         self.log("driver", question)
         with self.asking:
             # Take these once, the telemetry loop replaces them while we think.
@@ -101,6 +155,14 @@ class App:
                 answer = translate("Sorry, I lost that one. Ask me again.", self.cfg["language"])
             if driver == self.driver:
                 self.speaker.say(answer, URGENT, ttl=30)
+
+    def obey(self, order):
+        if order == "repeat":
+            with self.radio_lock:
+                said = [m["text"] for m in self.radio if m["who"] == "engineer"]
+            return said[-1] if said else translate("I haven't said anything yet.", self.cfg["language"])
+        self.quiet = order == "quiet"
+        return translate("Okay, I'll only tell you the important things." if self.quiet else "Okay, I'm back.", self.cfg["language"])
 
     def talk_pressed(self):
         if not self.driver or self.learning:
@@ -178,6 +240,8 @@ class App:
             self.brief = self._brief()
         for p in points:
             if self.recorder.feed(p):
+                if self.recorder is self.my_recorder:
+                    self.records.add(self.recorder.session, self.recorder.session["laps"][-1], snap.car if snap else "")
                 self.review_version += 1
                 self.brief = self._brief()
                 self.call(self.coach.lap_done(self.recorder.session, self.cfg["coaching"]), NORMAL, 12)
@@ -188,6 +252,8 @@ class App:
                 self.learn_style(p)
         if snap:
             now = time.monotonic()
+            if not self.demo_stop:                   # F1 only shares your record in time trial, Assetto Corsa never does
+                snap.record_ms = snap.record_ms or self.records.best(snap.game, snap.track, snap.car)
             for call in self.engineer.update(snap, now):
                 self.call(call.text, call.priority, call.ttl, call.topic)
             self.snap, self.plan = snap, self.engineer.strategy(snap)
@@ -200,7 +266,7 @@ class App:
         return brief(self.recorder.session, mph=self.cfg["units"] == "imperial")
 
     def call(self, text, priority, ttl, topic=""):
-        if text and (not topic or self.cfg["topics"][topic]):
+        if text and (not topic or self.cfg["topics"][topic]) and (priority == URGENT or not self.quiet):
             self.speaker.say(translate(text, self.cfg["language"]), priority, ttl)
 
     def learn_style(self, sample):
@@ -314,7 +380,12 @@ class Api:
     def state(self, since):
         app, s = self._app, self._app.snap
         problem = self._problem or (app.f1.decoder.problem if app.f1 else "") or ""
-        out = {"driver": app.name, "updating": self._updating, "notices": [n for n in (problem, app.speaker.status, app.ears_status) if n]}
+        quiet = 'Your engineer is quiet. Say "talk to me" to hear everything again.' if app.quiet else ""
+        out = {"driver": app.name, "updating": self._updating,
+               "notices": [n for n in (problem, app.speaker.status, app.ears_status, quiet) if n]}
+        if app.overlay_moved and time.monotonic() - app.overlay_moved > 1:
+            app.overlay_moved = 0
+            self._save()
         if not app.driver:
             return out
         race = None
@@ -345,7 +416,7 @@ class Api:
                 "listening": app.listening, "style": app.report,
                 "talk": binding_name(app.cfg["push_to_talk"], app.cfg["drive_with"]),
                 "review": [app.review_version, current["id"] if current and current["laps"] else None],
-                "look": app.cfg["look"], "units": app.cfg["units"], "game": app.cfg["game"], "can_demo": app.f1 is not None}
+                "look": app.cfg["look"], "overlay": app.cfg["overlay"], "units": app.cfg["units"], "game": app.cfg["game"], "can_demo": app.f1 is not None}
 
     def ask(self, text):
         if self._app.driver and text.strip():
@@ -368,6 +439,27 @@ class Api:
     def review(self, session_id, choice):
         return self._app.open_review(session_id, choice)
 
+    def records(self):
+        return self._app.records.table()
+
+    def save_picture(self, name, data):
+        """Save a PNG the window drew. Returns what went wrong, or an empty text."""
+        kind, _, body = str(data).partition(",")
+        try:
+            picture = base64.b64decode(body, validate=True)
+            if kind != "data:image/png;base64" or not picture.startswith(b"\x89PNG"):
+                raise ValueError("Not a picture")
+            folder = pictures()
+            folder.mkdir(parents=True, exist_ok=True)
+            (folder / (re.sub(r"[^\w ,-]", ".", str(name))[:80] + ".png")).write_bytes(picture)
+        except (OSError, ValueError) as e:
+            print(f"[picture] {e!r}")
+            return "I couldn't save the picture."
+        return ""
+
+    def open_pictures(self):
+        os.startfile(pictures())
+
     # ---- settings
 
     def settings(self):
@@ -377,7 +469,7 @@ class Api:
             print(f"[voice] {e!r}")
             speakers, microphones = [], []
         values = settings.personal(self._app.cfg)
-        return {"values": values, "devices": DEVICES, "languages": LANGUAGES, "topics": TOPICS, "speakers": speakers,
+        return {"values": values, "devices": DEVICES, "radio": RADIO, "languages": LANGUAGES, "topics": TOPICS, "speakers": speakers,
                 "voices": {v: VOICES[v] for v in voices_for(values["language"])}, "microphones": microphones,
                 "claude_ready": self._app.brain.client is not None, "version": updates.VERSION}
 
@@ -392,6 +484,8 @@ class Api:
         elif name == "drive_with":
             with self._app.lock:
                 self._app.report = self._app._report()
+        elif name == "overlay":
+            self._app.show_overlay()
         self._save()
 
     def _save(self):
@@ -420,9 +514,6 @@ class Api:
             self._update = updates.find()
         except Exception as e:
             print(f"[update] {e!r}")
-            if getattr(e, "code", None) == 404:         # what GitHub answers for a private repo
-                return {"error": "The app can't update itself while its GitHub page is private. "
-                                 "Download the new installer from GitHub and run it."}
             return {"error": "I couldn't look for updates. Check your internet connection and try again."}
         return {**(self._update or {"version": ""}), "current": updates.VERSION}
 
@@ -439,6 +530,31 @@ class Api:
             return "The update didn't work, so nothing has changed. Check your internet connection and try again."
         threading.Timer(0.5, self._window.destroy).start()      # after this answer has reached the window
         return ""
+
+
+def pictures():
+    """Our folder in the driver's Pictures, wherever Windows keeps those."""
+    import winreg
+    with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders") as key:
+        return Path(os.path.expandvars(winreg.QueryValueEx(key, "My Pictures")[0])) / "Race Engineer"
+
+
+def open_windows(app, api, title="Race Engineer"):
+    """The app itself and the overlay, which is the same page with only the board showing."""
+    import webview
+    page = (HERE / "ui.html").read_text(encoding="utf-8")
+    window = api._window = webview.create_window(title, html=page, js_api=api, width=1240, height=860, min_size=(900, 660))
+    overlay = webview.create_window(title + " overlay", html=page.replace("<html ", "<html data-overlay ", 1), js_api=api,
+                                    width=OVERLAY[0], height=OVERLAY[1], min_size=OVERLAY, resizable=False, hidden=True, frameless=True,
+                                    on_top=True, focus=False, background_color="#174a76")
+
+    def ready():
+        app.overlay = overlay
+        app.show_overlay()
+    overlay.events.loaded += ready
+    overlay.events.moved += app.overlay_at
+    window.events.closed += lambda: overlay.destroy()
+    return window
 
 
 def leave(app):
@@ -468,8 +584,7 @@ def main():
     if driver := accounts.remembered():
         app.sign_in(driver)
     api = Api(app, problem)
-    api._window = webview.create_window("Race Engineer", html=(HERE / "ui.html").read_text(encoding="utf-8"),
-                                        js_api=api, width=1240, height=860, min_size=(900, 660))
+    open_windows(app, api)
     app.start()
     webview.start()
     leave(app)

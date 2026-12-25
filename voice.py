@@ -27,6 +27,27 @@ SPEAKS = {"b": ("en", "en-gb"), "a": ("en", "en-us"), "e": ("es", "es"), "f": ("
           "p": ("pt", "pt-br")}
 
 
+RADIO = {"off": "None", "beep": "A beep before each message", "radio": "A beep and a team radio tone"}
+VOICE_RATE = 24000
+
+
+def _note(pitch, seconds=0.06):
+    t = np.arange(int(seconds * VOICE_RATE)) / VOICE_RATE
+    return 0.12 * np.sin(2 * np.pi * pitch * t) * np.minimum(1, np.minimum(t, t[::-1]) / 0.008)     # soft edges, no clicks
+
+
+BEEP = np.concatenate([_note(880), _note(1320), np.zeros(1900)]).astype("float32")
+
+
+def radio_tone(audio):
+    """Make a clean voice sound like a team radio: no deep or high tones, and a little grit."""
+    pitch = np.maximum(np.fft.rfftfreq(len(audio), 1 / VOICE_RATE), 1)
+    keep = 1 / (1 + (320 / pitch) ** 6) / (1 + (pitch / 3600) ** 8)
+    thin = np.fft.irfft(np.fft.rfft(audio) * keep, len(audio))
+    loudest = float(np.abs(audio).max()) or 1.0
+    return (loudest * np.tanh(1.8 * thin / (float(np.abs(thin).max()) or 1.0)) / np.tanh(1.8)).astype("float32")
+
+
 def voices_for(language):
     return [v for v in VOICES if SPEAKS[v[0]][0] == language]
 
@@ -126,12 +147,16 @@ class Speaker:
             ready.put(None)
 
         threading.Thread(target=generate, daemon=True).start()
-        with sd.OutputStream(samplerate=24000, channels=1, dtype="float32",
+        style = self.settings["radio"]
+        lead = BEEP if style != "off" else np.zeros(0, "float32")
+        with sd.OutputStream(samplerate=VOICE_RATE, channels=1, dtype="float32",
                              device=_device(self.settings["output"], "output")) as out:
             while (item := ready.get()) is not None:
                 if isinstance(item, Exception):
                     raise item
-                audio = np.concatenate([item[0], np.zeros(3600, "float32")]) * self.settings["volume"]
+                voice = radio_tone(item[0]) if style == "radio" else item[0]
+                audio = np.concatenate([lead, voice, np.zeros(3600, "float32")]) * self.settings["volume"]
+                lead = lead[:0]                         # only before the first sentence
                 for i in range(0, len(audio), 1200):
                     if self.hold.is_set():          # driver started talking, so stop
                         return

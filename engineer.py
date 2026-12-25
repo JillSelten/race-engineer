@@ -9,7 +9,8 @@ TIMED = ("qualifying", "time trial")        # sessions that are all about one la
 SLOW_LAP = 1.07                             # this much slower than your best is a cool-down lap or a spin
 TOPICS = {"laps": "Lap and sector times, time left", "position": "Places won and lost", "gaps": "Cars close to you",
           "fuel": "Fuel", "tyres": "Tyres", "weather": "Weather", "flags": "Flags and safety cars",
-          "damage": "Damage and penalties", "setup": "Setup ideas and reviews"}
+          "damage": "Damage and penalties", "news": "Race news, like fastest laps",
+          "setup": "Setup ideas and reviews"}
 
 
 @dataclass
@@ -49,6 +50,7 @@ def drop_zone(snap):
 class Engineer:
     def __init__(self, config):
         self.cfg = config
+        self.name = ""                              # what to call the driver
         self.reset(None)
 
     def reset(self, snap):
@@ -59,7 +61,7 @@ class Engineer:
         self.burn, self.wear_rate = deque(maxlen=5), deque(maxlen=5)
         self.lap_times = deque(maxlen=5)
         self.lap_start, self.lap_clean, self.crossed_at = None, False, -math.inf
-        self.report_at = None
+        self.report_at = self.reaction = None
         self.position_said = snap.position if snap else 0
         self.position_since = None
         self.said = {}
@@ -119,7 +121,8 @@ class Engineer:
             if started_over:                        # the best lap and everything already said still stand
                 return []
             self.report_at = None
-            return [Call(f"Radio check. {snap.session.capitalize()} at {snap.track}. I'm with you.", CHAT)]
+            hello = f"Radio check, {self.name}." if self.name else "Radio check."
+            return [Call(f"{hello} {snap.session.capitalize()} at {snap.track}. I'm with you.", CHAT)]
 
         calls = []
         if snap.in_pit or snap.fuel > p.fuel + 0.5:
@@ -174,7 +177,10 @@ class Engineer:
             improved = is_best and self.best is not None
             if is_best:
                 self.best = ms
-            if (snap.lap - 1) % self.cfg["lap_report_every"] == 0 or improved:
+            if is_best and self.record and ms < self.record:
+                parts.append(f"New personal best, {lap_time(ms)}, {difference(self.record - ms)} faster than before")
+                self.record = ms
+            elif (snap.lap - 1) % self.cfg["lap_report_every"] == 0 or improved:
                 parts.append(f"Nice, {lap_time(ms)}, that's your best so far" if improved
                              else f"That was a {lap_time(ms)}")
         if snap.position:
@@ -183,6 +189,9 @@ class Engineer:
         gaps += [f"{snap.gap_behind_s:.1f} to the one behind"] if snap.gap_behind_s else []
         if gaps:
             parts.append(", ".join(gaps))
+        if self.reaction:
+            parts.append(f"Your reaction at the start was {self.reaction:.2f} seconds")
+            self.reaction = None
         calls = [Call(". ".join(parts) + ".", topic="laps")] if parts else []
 
         togo = plan.get("laps_to_go")
@@ -220,7 +229,7 @@ class Engineer:
             better = not best or ms < best
             if better:
                 self.best = ms
-            if snap.session == "time trial" and record and ms < record:
+            if record and ms < record:
                 self.record = ms
                 parts = [f"New personal best, {lap_time(ms)}, {difference(record - ms)} faster than before."]
             elif better:
@@ -267,7 +276,8 @@ class Engineer:
         calls = []
         if snap.finished and not p.finished:
             place = f" P{snap.position}." if snap.session in ("race", "qualifying") and snap.position else ""
-            calls.append(Call(f"Chequered flag.{place} Good job.", URGENT))
+            calls.append(Call(f"Chequered flag.{place} Good job{', ' + self.name if self.name else ''}.", URGENT))
+        calls += self._news(snap, now)
         if snap.safety_car != p.safety_car:
             if snap.safety_car:
                 text = f"{snap.safety_car.capitalize()}, {snap.safety_car}. Mind your delta."
@@ -292,6 +302,24 @@ class Engineer:
         if hurt:
             fault = lambda part: part if "fault" in part else part + " damage"
             calls.append(Call(f"We have {' and '.join(fault(h) for h in hurt)}.", URGENT, topic="damage"))
+        return calls
+
+    def _news(self, snap, now):
+        calls = []
+        for kind, *what in snap.news:
+            if kind == "red flag":
+                calls.append(Call("Red flag. Slow down and come back to the pits.", URGENT, topic="flags"))
+            elif kind == "start":
+                self.reaction = what[0]             # you're busy now, so it comes with the first lap time
+            elif snap.session == "race" and not snap.finished:
+                name, mine = what[0].title() if what[0].isupper() else what[0], what[1]
+                if kind == "out" and name and not mine:
+                    calls.append(Call(f"{name} is out of the race.", topic="news"))
+                elif kind == "fastest lap" and snap.lap > 2:        # on the first laps everyone sets one
+                    if mine:
+                        calls.append(Call("You have the fastest lap of the race.", topic="news"))
+                    elif name and self._once("fastest", now, 60):
+                        calls.append(Call(f"{name} has the fastest lap, {lap_time(what[2])}.", topic="news"))
         return calls
 
     def _racing(self, snap, p, now):

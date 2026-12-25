@@ -8,11 +8,13 @@
   "look": "auto",
   "units": "metric",
   "claude": true,
+  "overlay": false,
+  "overlay_at": null,
   "topics": {
     "laps": true, "position": true, "gaps": true, "fuel": true, "tyres": true,
-    "weather": true, "flags": true, "damage": true, "setup": true
+    "weather": true, "flags": true, "damage": true, "news": true, "setup": true
   },
-  "voice": { "name": "bm_george", "speed": 1.1, "volume": 1.0, "output": "", "input": "" },
+  "voice": { "name": "bm_george", "speed": 1.1, "volume": 1.0, "radio": "beep", "output": "", "input": "" },
   "tyre_wear": {
     "f1": { "warn": 50, "box": 70, "hot": 115 },
     "assetto_corsa": { "warn": 4, "box": 8, "hot": 110 }

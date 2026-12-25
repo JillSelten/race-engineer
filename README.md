@@ -10,19 +10,24 @@ A race engineer that talks to you while you drive in F1 24, F1 25 or the origina
 - **Review:** after a session, a track map and a list of corners where you lost and gained time, and why.
   Corners are counted from the start line and can differ from the official turn numbers.
 - **Driving and setup (F1):** how you drive, and small setup changes to try. It checks if they made you faster.
+- **Records:** your best lap ever on every track, how far you've driven and whether you're getting faster. It tells you when
+  you beat your record, also in Assetto Corsa.
+- **Overlay:** a small board on top of the game with your position, times and the last message. Press Overlay in the app and drag
+  it where you like. It only shows when the game runs windowed or borderless.
+- **Race news (F1):** fastest laps, who's out, red flags and your reaction time at the start.
+- **Team radio:** a beep before each message, or a real radio tone. Say "say that again", "be quiet" or "talk to me".
+- **Share it:** save a review as a picture with your lap time, track map and corners.
 - **Drivers:** everyone signs in with their own name and keeps their own settings, laps and reviews.
 
 ## Start
 
 1. Download **`RaceEngineerSetup.exe`** from the [latest release](../../releases/latest) and run it. You need 64-bit Windows 10 or 11.
-   While this repo is private, only its owner can download it, signed in to GitHub.
 2. Windows may say "Windows protected your PC", because the app isn't signed with a paid certificate. Press "More info", then "Run anyway".
 3. The first start downloads about 500 MB of voice and speech models.
 4. Add a driver, then press "Play a demo race" to hear it, or start your game.
 
 **Updates:** the app looks for a new version when it starts, and installs it only when you press Update. You can also look
 yourself in Settings. Your drivers, laps and settings stay the same, also if you uninstall the app.
-This only works when the repo is public. While it's private, download the new installer here and run it over the old version.
 
 Pick the game, wheel, controller or keyboard, language, voice, volume, talk button and what your engineer tells you in Settings.
 What you drive with changes the driving tips and the names of the buttons.
@@ -30,8 +35,8 @@ What you drive with changes the driving tips and the names of the buttons.
 ## Game setup
 
 - **F1 24 / F1 25:** Settings > Telemetry Settings: UDP Telemetry on, IP 127.0.0.1, port 20777, format 2024, 2025 or 2026.
-- **Assetto Corsa:** nothing to set up. The game doesn't share gaps, other cars' times, weather, setups or your all-time personal
-  best this way, so those parts are F1 only. A lap with all four tyres off the track is treated as not valid.
+- **Assetto Corsa:** nothing to set up. The game doesn't share gaps, other cars' times, weather, setups or race
+  news this way, so those parts are F1 only. A lap with all four tyres off the track is treated as not valid.
 
 ## Changing tyres by voice (F1)
 
@@ -64,11 +69,18 @@ To run without installing, install [Python 3.13](https://www.python.org/download
 
 To release a new version: raise `VERSION` in `updates.py`, run the tests and `build.ps1`, commit and push, then
 
-    gh release create v1.1 dist/RaceEngineerSetup.exe --title "Race Engineer 1.1" --notes "What's new"
+    gh release create v1.2 dist/RaceEngineerSetup.exe --title "Race Engineer 1.2" --notes "What's new"
 
-If the repo is public, every installed app offers that release at its next start. The app checks the download against the SHA-256 that GitHub shows for it.
+Every installed app offers that release at its next start. The app checks the download against the SHA-256 that GitHub shows for it.
 
 ## Built with
 
 The voice is [Kokoro](https://github.com/thewh1teagle/kokoro-onnx), which uses phonemizer and eSpeak NG (both GPLv3). Speech recognition is
 [faster-whisper](https://github.com/SYSTRAN/faster-whisper) (MIT). The window is [pywebview](https://pywebview.flowrl.com) (BSD).
+
+## Licence
+
+[GPL-3.0](LICENSE): you may use, change and share it, as long as you share the source code of your version too.
+
+This is a fan project. It isn't made or approved by EA, Codemasters, Formula 1, the FIA or Kunos Simulazioni. The app only reads the
+data the games share themselves, and changes nothing in the game.

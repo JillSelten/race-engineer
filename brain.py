@@ -16,7 +16,7 @@ Lead with the answer, and make a clear call when asked for a decision.
 Use only the telemetry given with the question. If it doesn't contain the answer, say so briefly; never invent a number.
 Wheel values are ordered front left, front right, rear left, rear right. Wear is percent worn.
 "session" says what this is. In qualifying and time trial only the lap time counts: talk about pace, sectors, position and
-time left, not about fuel saving or pit strategy. Values ending in _ms are milliseconds; say them as a lap time or as seconds.
+time left, not about fuel saving or pit strategy. "record_ms" is their best lap ever at this track. Values ending in _ms are milliseconds; say them as a lap time or as seconds.
 You can only talk. You cannot change tyres, setup or anything else in the game, so never say you have done so.
 "driving" describes how this driver drives and the setup changes already worked out for them. When asked about setup,
 handling or going faster, use those changes and tips rather than making up your own values. "drives_with" is a wheel,
@@ -26,6 +26,7 @@ The question comes from speech recognition, so read past small mishearings."""
 
 def telemetry_for_ai(snap, strategy, style):
     data = {k: v for k, v in asdict(snap).items() if v not in (None, "", {}) and k != "session_id" and not (v == 0 and (k.endswith("_ms") or k == "last_safe"))}
+    data.pop("news", None)
     for key in ("wear", "tyre_temp"):
         data[key] = [round(v, 1) for v in data[key]]
     data["fuel"] = round(data["fuel"], 1)
@@ -133,7 +134,8 @@ def local_answer(question, snap, plan, style):
     if has("losing", "lose", "lost", "gain", "gained", "corner", "corners", "brake", "braking", "throttle", "coach"):
         return style["review"]
     if has("record", "pb") or (has("best") and has("lap", "laps", "time")):
-        return f"Best lap is {lap_time(plan['best_lap_ms'])}." if "best_lap_ms" in plan else "No lap time yet."
+        text = f"Best lap is {lap_time(plan['best_lap_ms'])}." if "best_lap_ms" in plan else "No lap time yet."
+        return text + (f" Your personal best here is {lap_time(snap.record_ms)}." if snap.record_ms else "")
     if snap.session == "time trial" and has("fuel", "petrol", "gas"):
         return "Fuel doesn't matter in time trial."
     if snap.session in TIMED and has("box", "pit", "stop", "strategy"):

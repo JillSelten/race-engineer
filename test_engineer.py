@@ -7,26 +7,30 @@ import io
 import mmap
 import os
 import re
+import struct
 import tempfile
 import unittest
-import urllib.error
 from dataclasses import replace
 from pathlib import Path
 from unittest import mock
 
+import numpy as np
+
+import main
 import settings
 import updates
 from accounts import Accounts
 from brain import local_answer, tyre_request
 from coach import Coach, advice
-from engineer import Engineer, lap_time
-from language import GAME_PHRASES, HEARD, ORDER, keywords, spoken, translate
+from engineer import NORMAL, URGENT, Engineer, lap_time
+from language import COMMANDS, GAME_PHRASES, HEARD, ORDER, command, keywords, spoken, translate
 from main import PREVIEW, Api
+from records import Records
 from review import Recorder, brief, review
 from sim import CAR_SETUP, at_time, driving, grid_order, make_lap, packets
 from style import LOCK_TIP, SPIN_TIP, Style, summary
 from telemetry import ACGraphics, ACPhysics, ACSource, ACStatic, F1Decoder, Point
-from voice import DEVICES, binding_name, guess_device, learn_binding, voices_for
+from voice import DEVICES, binding_name, guess_device, learn_binding, radio_tone, voices_for
 
 CFG = json.loads(Path(__file__).with_name("config.json").read_text(encoding="utf-8"))
 
@@ -86,6 +90,27 @@ class F1Test(unittest.TestCase):
         self.assertIsNone(s.car_ahead)
 
 
+    def test_race_control(self):
+        for fmt in (2024, 2025, 2026):
+            with self.subTest(fmt=fmt):
+                d = F1Decoder()
+                def news(code, rest=b"", **kw):
+                    for p in packets(fmt=fmt, event=(code, rest), **kw):
+                        d.feed(p)
+                    return d.snapshot().news
+                self.assertEqual(news(b"FTLP", struct.pack("<Bf", 7, 81.234)), (("fastest lap", "DRIVER7", False, 81234),))
+                self.assertEqual(d.snapshot().news, ())                      # told once
+                self.assertEqual(news(b"FTLP", struct.pack("<Bf", 3, 80.5)), (("fastest lap", "DRIVER3", True, 80500),))
+                self.assertEqual(news(b"RTMT", bytes([1, 8])), (("out", "DRIVER1", False),))
+                self.assertEqual(len(news(b"RTMT", bytes([1, 2]))), fmt == 2024)     # 2 means finished, 2024 gives no reason
+                self.assertEqual(news(b"RDFL"), (("red flag",),))
+                self.assertEqual(news(b"DRSE") + news(b"BUTN", bytes([1, 0, 0, 0])), ())
+                self.assertEqual(news(b"LGOT", t=10.0, speed=0), ())
+                self.assertEqual([(k, round(v, 2)) for k, v in news(b"DRSE", t=10.25, speed=2)], [("start", 0.25)])
+                self.assertEqual(news(b"LGOT", t=20.0, speed=5) + news(b"DRSE", t=20.2, speed=9), ())        # rolling already
+                self.assertEqual(d.problem, None)
+
+
 class EngineerTest(unittest.TestCase):
     def test_fuel_strategy_and_warning(self):
         r = Race()
@@ -123,6 +148,42 @@ class EngineerTest(unittest.TestCase):
         self.assertEqual(r.said("that's P4"), 1)
         r.step(5, lap=8, finished=True, position=4)
         self.assertEqual(r.said("Chequered flag. P4"), 1)
+
+    def test_race_news(self):
+        r = Race()
+        r.eng.name = "Max"
+        r.step(lap=1)
+        self.assertEqual(r.said("Radio check, Max. Race at Monza"), 1)
+        def news(*what, lap=4):
+            r.now += 1
+            said = [c.text for c in r.eng.update(replace(snap(lap=lap), news=what), r.now)]
+            r.everything += said
+            return said
+        fast = lambda name, mine, ms: ("fastest lap", name, mine, ms)
+        self.assertEqual(news(fast("VERSTAPPEN", False, 81234), lap=2), [])             # everyone sets one at first
+        r.step(4, lap=4)
+        self.assertEqual(news(fast("VERSTAPPEN", False, 81234)), ["Verstappen has the fastest lap, 1:21.2."])
+        self.assertEqual(news(fast("NORRIS", False, 81200)), [])                        # not every few seconds
+        self.assertEqual(news(fast("ME", True, 81000)), ["You have the fastest lap of the race."])
+        self.assertEqual(news(("out", "DE VRIES", False), ("out", "", False), ("out", "ME", True)), ["De Vries is out of the race."])
+        self.assertEqual(news(("red flag",)), ["Red flag. Slow down and come back to the pits."])
+        r.step(5, lap=8, finished=True, position=4)
+        self.assertEqual(r.said("Chequered flag. P4. Good job, Max."), 1)
+
+    def test_reaction_comes_with_the_first_lap(self):
+        r = Race().step(lap=1)
+        self.assertEqual(r.eng.update(replace(snap(lap=1), news=(("start", 0.234),)), r.now), [])
+        r.step(4, lap=2, last_ms=90000).step(4, lap=3, last_ms=84000)
+        self.assertEqual(r.said("Your reaction at the start was 0.23 seconds"), 1)
+
+    def test_personal_best_in_a_race(self):
+        r = Race()
+        for lap, last, record in ((1, 0, 83000), (2, 84000, 83000), (3, 82600, 82600), (4, 82700, 82600)):
+            for _ in range(3):                          # the records already know the new time when the report comes
+                r.now += 1
+                r.heard += [c.text for c in r.eng.update(replace(snap(lap=lap, last_ms=last), record_ms=record), r.now)]
+        r.everything += r.heard
+        self.assertEqual((r.said("New personal best, 1:22.6, 0.4 faster than before"), r.said("personal best")), (1, 1))
 
     def test_flashback_and_new_session_reset(self):
         r = Race().step(lap=5).step(lap=4)
@@ -619,10 +680,8 @@ class UpdateTest(unittest.TestCase):
                 updates.find()
 
     def test_says_why_it_cannot_look(self):
-        private = urllib.error.HTTPError("https://example.test", 404, "Not Found", {}, None)
-        for problem, words in ((private, "private"), (OSError("offline"), "internet")):
-            with mock.patch.object(updates, "find", side_effect=problem):
-                self.assertIn(words, Api(None).find_update()["error"])
+        with mock.patch.object(updates, "find", side_effect=OSError("offline")):
+            self.assertIn("internet", Api(None).find_update()["error"])
 
     def test_a_wrong_or_cut_off_download_is_never_kept_or_run(self):
         good = hashlib.sha256(b"installer").hexdigest()
@@ -689,6 +748,89 @@ class AccountTest(unittest.TestCase):
         self.assertEqual((cfg["language"], voice["name"]), ("it", "if_sara"))
 
 
+    def test_overlay_settings(self):
+        cfg = json.loads(json.dumps(CFG))
+        settings.use(cfg, CFG, {"overlay": True, "overlay_at": [-300, 20.0]})
+        self.assertEqual((cfg["overlay"], cfg["overlay_at"]), (True, [-300, 20]))
+        settings.use(cfg, CFG, {"overlay_at": ["left"]})
+        self.assertEqual((cfg["overlay"], cfg["overlay_at"]), (False, None))
+
+
+class RecordsTest(unittest.TestCase):
+    def session(self, started, track="Monza", game="F1"):
+        return {"game": game, "track": track, "kind": "race", "started": started, "length": 5000.0}
+
+    def test_keeps_the_best(self):
+        lap = lambda ms, note="": {"ms": ms, "note": note, "tyre": "soft"}
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "driver" / "records.json"
+            r = Records(path)
+            self.assertEqual((r.best("F1", "Monza"), r.table()), (0, []))
+            one, two = "2026-01-01T10:00:00", "2026-01-02T10:00:00"
+            for started, ms, note in ((one, 84000, ""), (one, 83000, ""), (one, 80000, "not valid"), (two, 83500, "")):
+                r.add(self.session(started), lap(ms, note))
+            r.add(self.session("2026-01-03T10:00:00", "spa", "Assetto Corsa"), lap(150000), "ks_ferrari")
+            r.add(self.session("2026-01-04T10:00:00", "Suzuka"), lap(70000, "not valid"))
+            r = Records(path)                           # as after a restart
+            self.assertEqual((r.best("F1", "Monza"), r.best("F1", "Suzuka"), r.best("Assetto Corsa", "spa", "ks_ferrari"),
+                              r.best("Assetto Corsa", "spa", "abarth500")), (83000, 0, 150000, 0))
+            self.assertEqual([t["track"] for t in r.table()], ["spa", "Monza"])
+            monza = r.table()[1]
+            self.assertEqual((monza["laps"], monza["metres"], monza["when"], monza["tyre"]), (4, 20000, one, "soft"))
+            self.assertEqual(monza["sessions"], [[one, 83000], [two, 83500]])
+            path.write_text("{", encoding="utf-8")
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(Records(path).table(), [])
+
+    def test_takes_laps_from_the_review(self):
+        r, rec = Records(), ReviewTest().race([{}, {4: (15, 0, 0)}])
+        for lap in rec.session["laps"]:
+            r.add(rec.session, lap)
+        self.assertEqual(r.best("F1", "Monza"), min(l["ms"] for l in rec.session["laps"] if not l["note"]))
+        self.assertEqual(r.table()[0]["laps"], len(rec.session["laps"]))
+
+
+class RadioTest(unittest.TestCase):
+    def test_tone(self):
+        wave = lambda pitch: 0.4 * np.sin(np.arange(24000) / 24000 * 2 * np.pi * pitch)
+        out = radio_tone(wave(1000).astype("float32"))
+        self.assertEqual((len(out), out.dtype), (24000, np.dtype("float32")))
+        self.assertAlmostEqual(float(np.abs(out).max()), 0.4, 2)              # as loud as before
+        spectrum = np.abs(np.fft.rfft(radio_tone((wave(1000) + wave(60)).astype("float32"))))
+        self.assertLess(spectrum[60], spectrum[1000] / 100)
+        self.assertEqual(float(np.abs(radio_tone(np.zeros(100, "float32"))).max()), 0)
+
+    def test_orders(self):
+        for lang, said in {"en": ("Say that again.", "Be quiet, please", "Talk to me"), "es": ("¿Qué has dicho?", "Cállate", "Háblame"),
+                           "fr": ("Répète s'il te plaît", "Tais-toi !", "Parle-moi"), "it": ("Puoi ripetere?", "Silenzio", "Parlami"),
+                           "pt": ("O que você disse?", "Fica quieto", "Pode falar")}.items():
+            self.assertEqual([command(s, lang) for s in said], ["repeat", "quiet", "talk"], lang)
+            self.assertEqual(set(COMMANDS[lang]), set(COMMANDS["en"]))
+        for question in ("How's my fuel?", "Can I talk about the setup again", "Is it quiet behind me?", ""):
+            self.assertIsNone(command(question, "en"))
+
+    def test_quiet_keeps_the_important_calls(self):
+        app = main.App.__new__(main.App)
+        app.cfg, app.speaker, app.quiet = CFG, mock.Mock(), False
+        said = lambda: [c.args[0] for c in app.speaker.say.call_args_list]
+        self.assertIn("important", app.obey("quiet"))
+        app.call("P4.", NORMAL, 5)
+        app.call("Red flag.", URGENT, 5)
+        self.assertEqual(said(), ["Red flag."])
+        app.obey("talk")
+        app.call("P4.", NORMAL, 5)
+        self.assertEqual(said()[-1], "P4.")
+
+    def test_only_saves_pictures(self):
+        with tempfile.TemporaryDirectory() as folder, contextlib.redirect_stdout(io.StringIO()),                 mock.patch.object(main, "pictures", return_value=Path(folder) / "new"):
+            saved = lambda: [p.name for p in (Path(folder) / "new").iterdir()]
+            self.assertEqual(Api(None).save_picture("Monza, race: 1/2", "data:image/png;base64,iVBORw0KGgo="), "")
+            self.assertEqual(saved(), ["Monza, race. 1.2.png"])
+            for bad in ("", "data:text/html;base64,PGI+", "data:image/png;base64,PGI+", "data:image/png;base64,%%"):
+                self.assertIn("couldn't", Api(None).save_picture("x", bad))
+            self.assertEqual(len(saved()), 1)
+
+
 class LanguageTest(unittest.TestCase):
     def everything_said(self):
         """Every sentence in the code that can be spoken, with the gaps filled in."""
@@ -706,7 +848,9 @@ class LanguageTest(unittest.TestCase):
         texts += r.heard
         Race.everything = []
         for case, test in ((QualifyingTest, "test_a_whole_session"), (QualifyingTest, "test_a_lap_that_does_not_count"),
-                           (QualifyingTest, "test_others_go_faster"), (TimeTrialTest, "test_personal_best_rival_and_restarts")):
+                           (QualifyingTest, "test_others_go_faster"), (TimeTrialTest, "test_personal_best_rival_and_restarts"),
+                           (EngineerTest, "test_race_news"), (EngineerTest, "test_reaction_comes_with_the_first_lap"),
+                           (EngineerTest, "test_personal_best_in_a_race")):
             getattr(case(), test)()
         texts += Race.everything
         plan = {"laps_of_fuel": 6.5, "fuel_margin_laps": -0.5, "laps_to_go": 7, "laps_until_tyres_worn_out": 3,
@@ -728,6 +872,7 @@ class LanguageTest(unittest.TestCase):
         texts += [f"{name} sector, {how}." for name in ("First", "Second") for how in ("0.2 faster", "0.2 slower", "same as your best")]
         texts += [f"You {what} for 1.2 seconds a lap. {tip}" for what, tips in (("lock the fronts", LOCK_TIP), ("spin the rears", SPIN_TIP))
                   for tip in tips.values()]
+        texts += ["Your personal best here is 1:20.1.", "I haven't said anything yet.", "Okay, I'll only tell you the important things.", "Okay, I'm back."]
         texts += ["Qualifying at Monza.", "Time trial at Monza.", "Your review is ready."]
         texts += CoachTest().drive([{}, {1: (0, 30, 0), 4: (10, 30, 20), 6: (0, 0, 30)}, {}, {}])[1]
         texts += ["Corner after this one, brake 15 m earlier and get on the throttle earlier.",

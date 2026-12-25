@@ -158,6 +158,17 @@ That beats your rival.|Con eso superas a tu rival.|Tu bats ton rival.|Così batt
 {0} off P{1}, {2} off P1.|A {0} de P{1}, a {2} de P1.|À {0} de P{1}, à {2} de P1.|A {0} da P{1}, a {2} da P1.|A {0} de P{1}, a {2} de P1.
 {0} off P{1}.|A {0} de P{1}.|À {0} de P{1}.|A {0} da P{1}.|A {0} de P{1}.
 You're the fastest so far.|Eres el más rápido por ahora.|Tu es le plus rapide pour l'instant.|Sei il più veloce per ora.|Você é o mais rápido até agora.
+Radio check, {0}.|Prueba de radio, {0}.|Test radio, {0}.|Prova radio, {0}.|Teste de rádio, {0}.
+Red flag.|Bandera roja.|Drapeau rouge.|Bandiera rossa.|Bandeira vermelha.
+Slow down and come back to the pits.|Reduce y vuelve a boxes.|Ralentis et rentre aux stands.|Rallenta e torna ai box.|Reduza e volte para os boxes.
+You have the fastest lap of the race.|Tienes la vuelta rápida de la carrera.|Tu as le meilleur tour en course.|Hai il giro veloce della gara.|Você tem a volta mais rápida da corrida.
+{0} has the fastest lap, {1}.|{0} tiene la vuelta rápida, {1}.|{0} a le meilleur tour, {1}.|{0} ha il giro veloce, {1}.|{0} tem a volta mais rápida, {1}.
+{0} is out of the race.|{0} está fuera de la carrera.|{0} est hors course.|{0} è fuori dalla gara.|{0} está fora da corrida.
+Your reaction at the start was {0} seconds.|Tu reacción en la salida fue de {0} segundos.|Ta réaction au départ : {0} secondes.|La tua reazione al via è stata di {0} secondi.|Sua reação na largada foi de {0} segundos.
+Your personal best here is {0}.|Tu récord personal aquí es {0}.|Ton record personnel ici est {0}.|Il tuo record personale qui è {0}.|Seu recorde pessoal aqui é {0}.
+Okay, I'll only tell you the important things.|Vale, solo te diré lo importante.|D'accord, je ne dirai que l'essentiel.|Va bene, ti dirò solo le cose importanti.|Certo, só vou falar o que for importante.
+Okay, I'm back.|Vale, aquí estoy otra vez.|D'accord, je suis de retour.|Va bene, sono di nuovo qui.|Certo, estou de volta.
+I haven't said anything yet.|Todavía no he dicho nada.|Je n'ai encore rien dit.|Non ho ancora detto niente.|Eu ainda não disse nada.
 I don't have a time to compare with yet.|Aún no tengo un tiempo para comparar.|Je n'ai pas encore de temps à comparer.|Non ho ancora un tempo da confrontare.|Ainda não tenho um tempo para comparar.
 You're in the drop zone.|Estás en zona de eliminación.|Tu es dans la zone d'élimination.|Sei in zona eliminazione.|Você está na zona de eliminação.
 P{0} is the last safe place.|P{0} es el último puesto seguro.|P{0} est la dernière place qualifiée.|P{0} è l'ultimo posto sicuro.|P{0} é a última posição segura.
@@ -181,6 +192,7 @@ Pull the brake trigger hard at first, then ease off as you turn in.|Aprieta fuer
 Let go of the brake key before you turn in.|Suelta la tecla del freno antes de girar.|Relâche la touche de frein avant de tourner.|Lascia il tasto del freno prima di sterzare.|Solte a tecla do freio antes de virar.
 Pull the throttle trigger slowly and shift up a little earlier out of slow corners.|Aprieta el gatillo del acelerador poco a poco y sube de marcha un poco antes al salir de curvas lentas.|Appuie doucement sur la gâchette d'accélérateur et passe le rapport un peu plus tôt en sortie de virage lent.|Premi piano il grilletto del gas e cambia marcia un po' prima in uscita dalle curve lente.|Aperte o gatilho do acelerador devagar e suba a marcha um pouco antes ao sair de curvas lentas.
 Tap the throttle key and shift up a little earlier out of slow corners.|Da toques a la tecla del acelerador y sube de marcha un poco antes al salir de curvas lentas.|Donne de petits coups sur la touche d'accélérateur et passe le rapport un peu plus tôt en sortie de virage lent.|Dai piccoli tocchi al tasto del gas e cambia marcia un po' prima in uscita dalle curve lente.|Dê toques na tecla do acelerador e suba a marcha um pouco antes ao sair de curvas lentas.
+Good job, {0}.|Buen trabajo, {0}.|Beau travail, {0}.|Bel lavoro, {0}.|Bom trabalho, {0}.
 P{0}.|P{0}.|P{0}.|P{0}.|P{0}.
 {0} at {1}.|{0} en {1}.|{0} à {1}.|{0} a {1}.|{0} em {1}.
 """
@@ -301,6 +313,27 @@ HEARD = {
            "soft": r"maci[oa]s?|leves?", "medium": r"medios?", "hard": r"duros?", "inter": r"intermediarios?",
            "should": r"devo|deveria|quando|quais|qual|como|se|nao|estao"},
 }
+
+
+# Short orders for the engineer himself, without accents. Only when that's all you say.
+COMMANDS = {
+    "en": {"repeat": r"say (?:that |it )?again|repeat(?: that| it)?|what did you say", "quiet": r"(?:be |stay |keep )?quiet|stop talking|shut up|silence|leave me alone",
+           "talk": r"(?:you can )?(?:talk|speak)(?: to me)?(?: again)?|keep me posted"},
+    "es": {"repeat": r"repite(?:lo|melo)?|repetir|otra vez|que has dicho|que dijiste", "quiet": r"silencio|callate|calla|dejame en paz",
+           "talk": r"(?:ya )?puedes hablar|hablame|habla(?: conmigo)?"},
+    "fr": {"repeat": r"repete|repetez|encore une fois|qu ?est ce que tu as dit|tu as dit quoi", "quiet": r"silence|tais toi|chut|laisse moi tranquille",
+           "talk": r"tu peux parler|parle(?: moi)?"},
+    "it": {"repeat": r"ripeti(?:lo)?|puoi ripetere|cosa hai detto|ancora una volta", "quiet": r"silenzio|zitto|stai zitto|lasciami in pace",
+           "talk": r"puoi parlare|parla(?:mi)?"},
+    "pt": {"repeat": r"repete|repita|pode repetir|de novo|o que voce disse", "quiet": r"silencio|quieto|fica quieto|cala a boca|me deixa em paz",
+           "talk": r"pode falar|fala(?: comigo)?"},
+}
+
+
+def command(question, lang):
+    """repeat, quiet or talk, if that's what the driver asked for."""
+    said = re.sub(r"^(?:ok(?:ay)?|hey|please) | (?:please|por favor|s il te plait|per favore|now)$", "", plain(question))
+    return next((name for name, heard in COMMANDS[lang].items() if re.fullmatch(heard, said)), None)
 
 
 def _table(text):

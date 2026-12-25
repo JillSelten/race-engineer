@@ -16,8 +16,9 @@ def packets(fmt=2026, uid=1, lap=1, fraction=0.0, total_laps=8, position=5, fuel
             gap_ahead_ms=1800, gap_behind_ms=2500, weather=0, rain_in=None, safety_car=0, wing=0, pit=0,
             finished=False, session=15, player=3, temp=95, penalties=0, t=0.0, speed=200, throttle=0.0, brake=0.0,
             steer=0.0, front_slip=0.0, rear_slip=0.0, front_ratio=0.0, rear_ratio=0.0, setup=None, now_ms=0, x=0.0, y=0.0,
-            status=1, invalid=False, time_left=3600, bests=None, trial=None):
-    """status: 1 flying lap, 2 in lap, 3 out lap. bests: {position: best lap in ms}. trial: (session, personal, rival) in ms."""
+            status=1, invalid=False, time_left=3600, bests=None, trial=None, event=None):
+    """status: 1 flying lap, 2 in lap, 3 out lap. bests: {position: best lap in ms}. trial: (session, personal, rival) in ms.
+    event: (code, bytes that follow it)."""
     lay = FORMATS[fmt]
     n, sizes = lay["cars"], lay["sizes"]
     head = lambda pid: HEADER.pack(fmt, fmt % 100, 1, 0, 1, pid, uid, t, 0, 0, player, 255)
@@ -63,6 +64,8 @@ def packets(fmt=2026, uid=1, lap=1, fraction=0.0, total_laps=8, position=5, fuel
         people[at: at + len(name)] = name
     out = [head(i) + bytes(b) for i, b in ((0, place), (1, s), (2, laps), (4, people), (5, setups), (7, state), (10, damage),
                                            (13, motion), (6, telem))]
+    if event:
+        out.append(head(3) + (event[0] + event[1]).ljust(size(3), b"\0"))
     for pos, ms in (bests or {}).items():               # the game sends these one car at a time
         history = bytearray(size(11))
         history[0], history[1], history[3] = order[pos], lap, 1 if ms else 0
@@ -149,6 +152,7 @@ def run_race(port, stop, lap_seconds=8.0):
     laps, count = [make_lap(m) for m in DEMO_LAPS], len(DEMO_LAPS)
     times = [int(l["t"][-1]) for l in laps]
     start, uid = time.monotonic(), time.time_ns()
+    news = [(3.3, b"FTLP", struct.pack("<Bf", 7, min(times[:3]) / 1000 - 0.2)), (5.6, b"RTMT", bytes([1, 8]))]
     while not stop.is_set():
         t = (time.monotonic() - start) / lap_seconds
         done = min(int(t), count)
@@ -159,7 +163,8 @@ def run_race(port, stop, lap_seconds=8.0):
                      gap_behind_ms=2500 if t < 2.3 else 800, rain_in=10 if t > 5.4 else None,
                      safety_car=1 if 4.2 < t < 4.9 else 0, wing=25 if t > 3.6 else 0, finished=t >= count,
                      t=(sum(times[:done]) + ms) / 1000, **at_time(lap, ms))
-        for packet in packets(**state):
+        event = news.pop(0)[1:] if news and t > news[0][0] else None
+        for packet in packets(event=event, **state):
             sock.sendto(packet, ("127.0.0.1", port))
         if t > count + 0.5:
             return
