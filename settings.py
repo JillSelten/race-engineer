@@ -3,7 +3,7 @@ import copy
 
 from engineer import TOPICS
 from language import LANGUAGES
-from voice import VOICES, binding_name, voices_for
+from voice import DEVICES, VOICES, binding_name, voices_for
 
 SHARED = ("f1_udp", "ai", "whisper_model")          # the same for every driver on this PC
 
@@ -34,7 +34,7 @@ def _switch(value):
 ALLOWED = {
     "language": _one_of(*LANGUAGES),                 # before the voice, which has to match it
     "push_to_talk": _button, "lap_report_every": _between(1, 10, int), "coaching": _one_of(0, 1, 2, 4),
-    "game": _one_of("auto", "f1", "ac"),
+    "game": _one_of("auto", "f1", "ac"), "drive_with": _one_of(*DEVICES),
     "look": _one_of("auto", "light", "dark"), "units": _one_of("metric", "imperial"), "claude": _switch,
     "voice.name": _one_of(*VOICES), "voice.speed": _between(0.7, 1.5), "voice.volume": _between(0, 1),
     "voice.output": str, "voice.input": str,

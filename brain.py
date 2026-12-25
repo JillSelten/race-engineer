@@ -6,7 +6,7 @@ from dataclasses import asdict
 
 import anthropic
 
-from engineer import lap_time
+from engineer import TIMED, difference, drop_zone, lap_time, off_the_front
 from language import ENGLISH_NAMES, GAME_PHRASES, keywords, plain, translate
 from style import summary
 
@@ -15,14 +15,17 @@ Your answer is read aloud, so reply in one or two short spoken sentences, with n
 Lead with the answer, and make a clear call when asked for a decision.
 Use only the telemetry given with the question. If it doesn't contain the answer, say so briefly; never invent a number.
 Wheel values are ordered front left, front right, rear left, rear right. Wear is percent worn.
+"session" says what this is. In qualifying and time trial only the lap time counts: talk about pace, sectors, position and
+time left, not about fuel saving or pit strategy. Values ending in _ms are milliseconds; say them as a lap time or as seconds.
 You can only talk. You cannot change tyres, setup or anything else in the game, so never say you have done so.
 "driving" describes how this driver drives and the setup changes already worked out for them. When asked about setup,
-handling or going faster, use those changes and tips rather than making up your own values.
+handling or going faster, use those changes and tips rather than making up your own values. "drives_with" is a wheel,
+controller or keyboard, so give driving tips that fit it.
 The question comes from speech recognition, so read past small mishearings."""
 
 
 def telemetry_for_ai(snap, strategy, style):
-    data = {k: v for k, v in asdict(snap).items() if v not in (None, "", {}) and k != "session_id"}
+    data = {k: v for k, v in asdict(snap).items() if v not in (None, "", {}) and k != "session_id" and not (v == 0 and (k.endswith("_ms") or k == "last_safe"))}
     for key in ("wear", "tyre_temp"):
         data[key] = [round(v, 1) for v in data[key]]
     data["fuel"] = round(data["fuel"], 1)
@@ -103,6 +106,20 @@ def tyre_request(question, snap, lang="en"):
     return f"I can't set that myself. Tell the game: {GAME_PHRASES['en'][found[0]]}."
 
 
+def standing(snap, best):
+    """How your best lap compares, in qualifying or time trial."""
+    if best and snap.session == "qualifying":
+        if snap.position == 1:
+            return "You're the fastest so far."
+        if text := off_the_front(snap, best):
+            return text
+    elif best and snap.rival_ms:
+        return f"{difference(best - snap.rival_ms)} {'ahead of' if best < snap.rival_ms else 'behind'} your rival."
+    elif best and 0 < snap.record_ms < best:
+        return f"{difference(best - snap.record_ms)} off your personal best."
+    return "I don't have a time to compare with yet."
+
+
 def local_answer(question, snap, plan, style):
     words = set(re.findall(r"[a-z]+", question.lower()))
     has = lambda *options: bool(words & set(options))
@@ -115,6 +132,16 @@ def local_answer(question, snap, plan, style):
         return style["tips"][0] if style["tips"] else summary(style)
     if has("losing", "lose", "lost", "gain", "gained", "corner", "corners", "brake", "braking", "throttle", "coach"):
         return style["review"]
+    if has("record", "pb") or (has("best") and has("lap", "laps", "time")):
+        return f"Best lap is {lap_time(plan['best_lap_ms'])}." if "best_lap_ms" in plan else "No lap time yet."
+    if snap.session == "time trial" and has("fuel", "petrol", "gas"):
+        return "Fuel doesn't matter in time trial."
+    if snap.session in TIMED and has("box", "pit", "stop", "strategy"):
+        return "There's no stop to plan in this session."
+    if snap.game == "F1" and snap.session in TIMED and has("gap", "gaps", "ahead", "behind", "front", "pole", "rival"):
+        return standing(snap, plan.get("best_lap_ms"))
+    if snap.session in ("practice", "qualifying") and snap.time_left_s > 0 and has("left", "remaining", "long"):
+        return f"{snap.time_left_s / 60:.0f} minutes left." if snap.time_left_s >= 120 else f"{snap.time_left_s:.0f} seconds left."
     if has("fuel", "petrol", "gas"):
         if "laps_of_fuel" not in plan:
             return f"{snap.fuel:.1f} {snap.fuel_unit} in the tank. I need a full lap to work out the range."
@@ -146,7 +173,7 @@ def local_answer(question, snap, plan, style):
             return f"Rain expected in about {snap.rain_in_min} minutes."
         return f"It's {snap.weather}, no rain forecast." if snap.weather else "I don't get weather data here."
     if has("position", "place", "where", "p"):
-        return f"P{snap.position} of {snap.cars}."
+        return f"P{snap.position} of {snap.cars}. {drop_zone(snap)}".strip()
     if has("lap", "laps", "long", "left", "remaining"):
         if has("last", "time", "pace") and not has("left", "remaining"):
             return f"Last lap was {lap_time(snap.last_lap_ms)}." if snap.last_lap_ms > 0 else "No lap time yet."

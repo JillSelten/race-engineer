@@ -4,7 +4,9 @@ Each lap is stored on the same 500 steps around the track, so two laps can be co
 """
 import json
 import re
+from collections import Counter
 from datetime import datetime
+from itertools import dropwhile
 from statistics import mean, median
 
 import numpy as np
@@ -115,7 +117,7 @@ def review(session, choice="race", mph=False):
     best = min(good, key=lambda l: l["ms"])
     out["best"] = {"lap": best["lap"], "ms": best["ms"]}
     out["typical_ms"] = round(median(l["ms"] for l in good))
-    if laps[-1]["position"] and session["start_position"]:
+    if session["kind"] == "race" and laps[-1]["position"] and session["start_position"]:
         out["positions"] = [session["start_position"], laps[-1]["position"]]
 
     picked = [l for l in laps if str(l["lap"]) == str(choice)]
@@ -165,7 +167,7 @@ def review(session, choice="race", mph=False):
 def title(session):
     when = datetime.fromisoformat(session["started"])
     name = f"{session['track'].replace('_', ' ')}, {session['kind']}"
-    return ("Demo race" if session.get("demo") else name) + f", {when.day} {when:%b %H:%M}"
+    return (f"Demo {session['kind']}" if session.get("demo") else name) + f", {when.day} {when:%b %H:%M}"
 
 
 def brief(session, mph=False):
@@ -189,10 +191,16 @@ class Recorder:
         self.session = None
         self.prev = self.pending = None
         self.points, self.whole = [], False
+        self.extra = 0                                  # added to the game's lap numbers in time trial
 
     def feed(self, p):
         """Take one Point. Returns True when a lap was added."""
         q = self.prev
+        if q is None or p.uid != q.uid:
+            self.extra = 0
+        elif p.session == "time trial":                 # started over: go on from the lap that was thrown away
+            self.extra = max(self.extra, q.lap - p.lap)
+        p.lap += self.extra
         if q is None or p.uid != q.uid or (p.lap < q.lap and p.game != "F1"):
             self._new_session(p)
         elif p.lap < q.lap:                             # F1 flashback over the line: that lap didn't happen
@@ -202,10 +210,11 @@ class Recorder:
             self._lap_over(q)
             self.whole = p.lap == q.lap + 1
         elif q.fraction > 0.97 and (p.last_lap_ms != q.last_lap_ms or p.fraction < 0.03):
-            self._lap_over(q, must_change=True)         # last lap of a race: the lap number stays the same
-            self.whole = False
+            self._lap_over(q, must_change=True)         # the lap number can stay the same: last lap of a race, out laps
+            self.whole = p.session != "race"
         elif p.fraction < q.fraction - 0.002:           # flashback: forget what was undone
             self.points = [x for x in self.points if x.fraction < p.fraction and x.lap_ms < p.lap_ms]
+            self.whole = self.whole or p.fraction < 0.03
         self.points.append(p)
         self.prev = p
         return self._store(p)
@@ -234,19 +243,23 @@ class Recorder:
         self.pending = None
         if w["must_change"] and p.last_lap_ms == w["old_ms"]:
             return False
-        points, ms = w["points"], p.last_lap_ms
-        # Cars wait just behind the line on the grid, which reads as the very end of a lap.
-        while points and points[0].fraction > 0.9:
-            points = points[1:]
+        ms = p.last_lap_ms
+        # Before the line, on the grid or a flying start, reads as the very end of a lap or as less than nothing.
+        points = list(dropwhile(lambda x: not 0 <= x.fraction <= 0.9, w["points"]))
         if ms <= 0 or len(points) < 50 or points[0].fraction > 0.03 or points[-1].fraction < 0.97:
+            return False
+        if abs(points[-1].lap_ms - ms) > 4000:          # that's the time of some other lap
             return False
         at = np.maximum.accumulate([x.fraction for x in points])
         on_grid = lambda values: np.interp(GRID, at, values)
         times = np.interp(GRID, [0, *at, 1], np.maximum.accumulate([0, *(min(x.lap_ms, ms) for x in points), ms]))
         whole = lambda values: [int(x) for x in np.rint(values)]
-        notes = [x.note for x in points if x.note]
+        notes = Counter(x.note for x in points if x.note)
+        for kind in ("out lap", "in lap"):              # can linger for a moment after the line
+            if notes[kind] < len(points) / 2:
+                del notes[kind]
         self.session["laps"].append({
-            "lap": points[-1].lap, "ms": ms, "note": max(set(notes), key=notes.count) if notes else "",
+            "lap": points[-1].lap, "ms": ms, "note": max(notes, key=notes.get) if notes else "",
             "position": p.position, "tyre": points[-1].tyre, "t": whole(times),
             "v": whole(on_grid([x.speed for x in points])),
             "th": whole(on_grid([100 * x.throttle for x in points])),

@@ -23,7 +23,8 @@ GAME_PHRASES = {
            "inter": "colocar pneus intermediários", "wet": "colocar pneus de chuva"},
 }
 
-# English | Spanish | French | Italian | Portuguese. {0} and {1} are filled in, and translated if they are in WORDS.
+# English | Spanish | French | Italian | Portuguese. {0}, {1} and {2} are filled in, and translated if they are in WORDS.
+# The first line that fits is used, so a longer one goes before a shorter one it could be mistaken for.
 SENTENCES = """
 Radio check.|Prueba de radio.|Test radio.|Prova radio.|Teste de rádio.
 I'm with you.|Estoy contigo.|Je suis avec toi.|Sono con te.|Estou com você.
@@ -147,8 +148,41 @@ You spin the rears for {0} seconds a lap.|Patinas con los traseros {0} segundos 
 Squeeze the throttle and shift up a little earlier out of slow corners.|Acelera con suavidad y sube de marcha un poco antes al salir de curvas lentas.|Accélère en douceur et passe le rapport un peu plus tôt en sortie de virage lent.|Accelera con dolcezza e cambia marcia un po' prima in uscita dalle curve lente.|Acelere com suavidade e suba a marcha um pouco antes ao sair de curvas lentas.
 You roll without throttle or brake for {0} seconds a lap.|Ruedas sin acelerar ni frenar {0} segundos por vuelta.|Tu roules sans accélérer ni freiner {0} secondes par tour.|Vai senza gas né freno per {0} secondi al giro.|Você anda sem acelerar nem frear por {0} segundos por volta.
 Brake a bit later, then go straight back to the throttle.|Frena un poco más tarde y vuelve enseguida al gas.|Freine un peu plus tard, puis remets tout de suite les gaz.|Frena un po' più tardi, poi torna subito sul gas.|Freie um pouco mais tarde e volte logo ao acelerador.
-{0} at {1}.|{0} en {1}.|{0} à {1}.|{0} a {1}.|{0} em {1}.
+{0}, {1} off your best.|{0}, a {1} de tu mejor vuelta.|{0}, à {1} de ton meilleur tour.|{0}, a {1} dal tuo miglior giro.|{0}, a {1} da sua melhor volta.
+{0}, but that lap doesn't count.|{0}, pero esa vuelta no cuenta.|{0}, mais ce tour ne compte pas.|{0}, ma quel giro non conta.|{0}, mas essa volta não vale.
+New personal best, {0}, {1} faster than before.|Nuevo récord personal, {0}, {1} más rápido que antes.|Nouveau record personnel, {0}, {1} plus rapide qu'avant.|Nuovo record personale, {0}, {1} più veloce di prima.|Novo recorde pessoal, {0}, {1} mais rápido que antes.
+{0} off your personal best.|A {0} de tu récord personal.|À {0} de ton record personnel.|A {0} dal tuo record personale.|A {0} do seu recorde pessoal.
+That beats your rival.|Con eso superas a tu rival.|Tu bats ton rival.|Così batti il tuo rivale.|Com isso você supera seu rival.
+{0} behind your rival.|A {0} de tu rival.|À {0} de ton rival.|A {0} dal tuo rivale.|A {0} do seu rival.
+{0} ahead of your rival.|Vas {0} por delante de tu rival.|Tu as {0} d'avance sur ton rival.|Sei {0} davanti al tuo rivale.|Você está {0} à frente do seu rival.
+{0} off P{1}, {2} off P1.|A {0} de P{1}, a {2} de P1.|À {0} de P{1}, à {2} de P1.|A {0} da P{1}, a {2} da P1.|A {0} de P{1}, a {2} de P1.
+{0} off P{1}.|A {0} de P{1}.|À {0} de P{1}.|A {0} da P{1}.|A {0} de P{1}.
+You're the fastest so far.|Eres el más rápido por ahora.|Tu es le plus rapide pour l'instant.|Sei il più veloce per ora.|Você é o mais rápido até agora.
+I don't have a time to compare with yet.|Aún no tengo un tiempo para comparar.|Je n'ai pas encore de temps à comparer.|Non ho ancora un tempo da confrontare.|Ainda não tenho um tempo para comparar.
+You're in the drop zone.|Estás en zona de eliminación.|Tu es dans la zone d'élimination.|Sei in zona eliminazione.|Você está na zona de eliminação.
+P{0} is the last safe place.|P{0} es el último puesto seguro.|P{0} est la dernière place qualifiée.|P{0} è l'ultimo posto sicuro.|P{0} é a última posição segura.
+{0} minutes left.|Quedan {0} minutos.|Il reste {0} minutes.|Mancano {0} minuti.|Faltam {0} minutos.
+{0} seconds left.|Quedan {0} segundos.|Il reste {0} secondes.|Mancano {0} secondi.|Faltam {0} segundos.
+The clock runs out on this lap.|El tiempo se acaba en esta vuelta.|Le chrono se termine pendant ce tour.|Il tempo scade in questo giro.|O tempo acaba nesta volta.
+Make it count.|Aprovéchala.|Profites-en.|Sfruttalo bene.|Aproveite.
+This lap won't count.|Esta vuelta no contará.|Ce tour ne comptera pas.|Questo giro non conterà.|Esta volta não vai valer.
+Out lap.|Vuelta de salida.|Tour de sortie.|Giro di uscita.|Volta de saída.
+Warm up the tyres and find some space.|Calienta los neumáticos y busca espacio.|Chauffe les pneus et trouve de l'espace.|Scalda le gomme e trova spazio.|Aqueça os pneus e encontre espaço.
+Flying lap coming up.|Ahora viene la vuelta rápida.|Le tour lancé arrive.|Arriva il giro lanciato.|Agora vem a volta rápida.
+Push.|Aprieta.|Attaque.|Spingi.|Acelere.
+{0} sector, {1} faster.|{0} sector, {1} más rápido.|{0} secteur, {1} plus rapide.|{0} settore, {1} più veloce.|{0} setor, {1} mais rápido.
+{0} sector, {1} slower.|{0} sector, {1} más lento.|{0} secteur, {1} plus lent.|{0} settore, {1} più lento.|{0} setor, {1} mais lento.
+{0} sector, same as your best.|{0} sector, igual que tu mejor vuelta.|{0} secteur, comme ton meilleur tour.|{0} settore, come il tuo miglior giro.|{0} setor, igual à sua melhor volta.
+Best lap is {0}.|La mejor vuelta es {0}.|Meilleur tour en {0}.|Il miglior giro è {0}.|A melhor volta é {0}.
+There's no stop to plan in this session.|En esta sesión no hay parada que planear.|Pas d'arrêt à prévoir dans cette séance.|In questa sessione non c'è una sosta da pianificare.|Não há parada para planejar nesta sessão.
+Fuel doesn't matter in time trial.|El combustible no importa en contrarreloj.|Le carburant ne compte pas en contre-la-montre.|Il carburante non conta nella prova a tempo.|O combustível não importa no contrarrelógio.
+Your review is ready.|El análisis está listo.|L'analyse est prête.|L'analisi è pronta.|A análise está pronta.
+Pull the brake trigger hard at first, then ease off as you turn in.|Aprieta fuerte el gatillo del freno al principio y suéltalo al girar.|Appuie fort sur la gâchette de frein au début, puis relâche en tournant.|Premi forte il grilletto del freno all'inizio, poi rilascia mentre sterzi.|Aperte forte o gatilho do freio no início e alivie ao virar.
+Let go of the brake key before you turn in.|Suelta la tecla del freno antes de girar.|Relâche la touche de frein avant de tourner.|Lascia il tasto del freno prima di sterzare.|Solte a tecla do freio antes de virar.
+Pull the throttle trigger slowly and shift up a little earlier out of slow corners.|Aprieta el gatillo del acelerador poco a poco y sube de marcha un poco antes al salir de curvas lentas.|Appuie doucement sur la gâchette d'accélérateur et passe le rapport un peu plus tôt en sortie de virage lent.|Premi piano il grilletto del gas e cambia marcia un po' prima in uscita dalle curve lente.|Aperte o gatilho do acelerador devagar e suba a marcha um pouco antes ao sair de curvas lentas.
+Tap the throttle key and shift up a little earlier out of slow corners.|Da toques a la tecla del acelerador y sube de marcha un poco antes al salir de curvas lentas.|Donne de petits coups sur la touche d'accélérateur et passe le rapport un peu plus tôt en sortie de virage lent.|Dai piccoli tocchi al tasto del gas e cambia marcia un po' prima in uscita dalle curve lente.|Dê toques na tecla do acelerador e suba a marcha um pouco antes ao sair de curvas lentas.
 P{0}.|P{0}.|P{0}.|P{0}.|P{0}.
+{0} at {1}.|{0} en {1}.|{0} à {1}.|{0} a {1}.|{0} em {1}.
 """
 
 # Things that fill the gaps in a sentence. They may have gaps of their own.
@@ -156,6 +190,8 @@ WORDS = """
 race|carrera|course|gara|corrida
 qualifying|clasificación|qualifications|qualifica|classificação
 practice|práctica|essais|prove|treino
+First|Primer|Premier|Primo|Primeiro
+Second|Segundo|Deuxième|Secondo|Segundo
 time trial|contrarreloj|contre-la-montre|prova a tempo|contrarrelógio
 other|sesión|séance|sessione|sessão
 unknown|desconocido|inconnu|sconosciuto|desconhecido
@@ -234,7 +270,7 @@ HEARD = {
            "fuel": r"combustible|gasolina", "box": r"box|boxes|pits?|parar|parada|estrategia",
            "tyres": r"neumaticos?|ruedas?|gomas?|desgaste", "gap": r"distancia|diferencia|delante|detras",
            "damage": r"danos?|aleron|roto", "weather": r"clima", "wet": r"lluvia|llover|llueve|mojado",
-           "position": r"posicion|puesto", "laps": r"vueltas?", "last": r"ultima", "time": r"tiempo",
+           "position": r"posicion|puesto", "record": r"mejor vuelta|record", "rival": r"rival|pole", "laps": r"vueltas?", "last": r"ultima", "time": r"tiempo",
            "left": r"quedan?|faltan?", "change": r"cambia\w*|pon|ponme|quiero|dame|monta",
            "soft": r"bland[oa]s?|suaves?", "medium": r"medi[oa]s?", "hard": r"dur[oa]s?", "inter": r"intermedi[oa]s?",
            "should": r"debo|deberia|cuando|cuales|que|cual|como|si|no|estan?"},
@@ -242,7 +278,7 @@ HEARD = {
            "faster": r"vite|rapide|ameliorer|progresser|style", "corner": r"perds?|perdu|gagne\w*|virages?|frein\w*|accelera\w*",
            "fuel": r"carburant|essence", "box": r"box|stands?|arret\w*|strategie",
            "tyres": r"pneus?|gommes?|usure", "gap": r"ecarts?|devant|derriere", "damage": r"degats?|dommages?|aileron|casse",
-           "weather": r"meteo", "wet": r"pluie|pleuvoir|pleut", "position": r"position|place", "laps": r"tours?",
+           "weather": r"meteo", "wet": r"pluie|pleuvoir|pleut", "position": r"position|place", "record": r"meilleur\w*|record", "rival": r"rival|pole", "laps": r"tours?",
            "last": r"dernier", "time": r"temps", "left": r"reste\w*",
            "change": r"change\w*|mets|mettre|monte|veux|donne\w*|passe", "soft": r"tendres?", "medium": r"mediums?",
            "hard": r"dure?s?", "inter": r"inter\w*",
@@ -251,7 +287,7 @@ HEARD = {
            "faster": r"veloc[ei]|migliorare|stile", "corner": r"perdo|perdendo|guadagn\w*|curv[ae]|fren\w+|accelera\w*",
            "fuel": r"carburante|benzina", "box": r"box|pit|sosta|fermar\w*|strategia",
            "tyres": r"gomm[ae]|pneumatic[oi]|usura", "gap": r"distacc\w*|davanti|dietro", "damage": r"dann[oi]|ala|rott[oa]",
-           "weather": r"meteo", "wet": r"pioggia|piove\w*|bagnato", "position": r"posizione", "laps": r"gir[oi]",
+           "weather": r"meteo", "wet": r"pioggia|piove\w*|bagnato", "position": r"posizione", "record": r"miglior\w*|record", "rival": r"rivale|pole", "laps": r"gir[oi]",
            "last": r"ultimo", "time": r"tempo", "left": r"mancano|restano|rimangono",
            "change": r"cambia\w*|mett[ie]\w*|monta\w*|voglio|passa", "soft": r"morbid\w+", "medium": r"medi[ae]",
            "hard": r"dur[ae]", "inter": r"intermedi[ae]?",
@@ -260,7 +296,7 @@ HEARD = {
            "faster": r"rapido|melhorar|estilo", "corner": r"perco|perdendo|perder|ganh\w*|curvas?|fre[ia]\w*|acelera\w*",
            "fuel": r"combustivel|gasolina", "box": r"box|boxes|pit|parar|parada|estrategia", "tyres": r"pneus?|desgaste",
            "gap": r"distancia|diferenca|frente|atras", "damage": r"danos?|asa|quebr\w*", "weather": r"clima|previsao",
-           "wet": r"chuva|chover|chovendo|molhado", "position": r"posicao", "laps": r"voltas?", "last": r"ultima",
+           "wet": r"chuva|chover|chovendo|molhado", "position": r"posicao", "record": r"melhor volta|recorde", "rival": r"rival|pole", "laps": r"voltas?", "last": r"ultima",
            "time": r"tempo", "left": r"faltam?|restam?|restantes", "change": r"troca\w*|muda\w*|coloca\w*|quero|poe",
            "soft": r"maci[oa]s?|leves?", "medium": r"medios?", "hard": r"duros?", "inter": r"intermediarios?",
            "should": r"devo|deveria|quando|quais|qual|como|se|nao|estao"},
@@ -274,7 +310,7 @@ def _table(text):
         english, *others = line.split("|")
         pattern = re.sub(r"\\\{\d\\\}", "(.+?)", re.escape(english))
         rows.append((re.compile(pattern, re.IGNORECASE), dict(zip(ORDER, others, strict=True))))
-    return rows
+    return sorted(rows, key=lambda row: row[0].groups > 0)      # exact sentences before ones with gaps
 
 
 _SENTENCES, _WORDS = _table(SENTENCES), _table(WORDS)

@@ -9,6 +9,7 @@ import os
 import re
 import tempfile
 import unittest
+import urllib.error
 from dataclasses import replace
 from pathlib import Path
 from unittest import mock
@@ -20,12 +21,12 @@ from brain import local_answer, tyre_request
 from coach import Coach, advice
 from engineer import Engineer, lap_time
 from language import GAME_PHRASES, HEARD, ORDER, keywords, spoken, translate
-from main import PREVIEW
+from main import PREVIEW, Api
 from review import Recorder, brief, review
-from sim import CAR_SETUP, at_time, driving, make_lap, packets
-from style import Style, summary
+from sim import CAR_SETUP, at_time, driving, grid_order, make_lap, packets
+from style import LOCK_TIP, SPIN_TIP, Style, summary
 from telemetry import ACGraphics, ACPhysics, ACSource, ACStatic, F1Decoder, Point
-from voice import binding_name, voices_for
+from voice import DEVICES, binding_name, guess_device, learn_binding, voices_for
 
 CFG = json.loads(Path(__file__).with_name("config.json").read_text(encoding="utf-8"))
 
@@ -39,13 +40,17 @@ def snap(**kw):
 
 class Race:
     """Feeds telemetry states to an engineer, one second apart, and collects what it says."""
+    everything = []                                  # what all races together have said, for the translation test
+
     def __init__(self):
         self.eng, self.now, self.heard = Engineer(CFG), 0.0, []
 
     def step(self, seconds=2, **kw):
         for _ in range(seconds):
             self.now += 1
-            self.heard += [c.text for c in self.eng.update(snap(**kw), self.now)]
+            said = [c.text for c in self.eng.update(snap(**kw), self.now)]
+            self.heard += said
+            self.everything += said
         return self
 
     def said(self, text):
@@ -139,6 +144,205 @@ class EngineerTest(unittest.TestCase):
         self.assertIn("front left wing", local_answer("any damage?", s, plan, {**Style().report(), "review": "Corner 4."}))
         self.assertIn("Corner 4", local_answer("where am I losing time?", s, plan, {"review": "Corner 4."}))
         self.assertIn("P5", local_answer("what position am I in", s, plan, {**Style().report(), "review": "Corner 4."}))
+
+
+class QualifyingTest(unittest.TestCase):
+    """Q1 with 20 cars, so 15 go through."""
+    BESTS = {1: 80000, 2: 80200, 3: 80300, 16: 81500, 17: 81600}
+
+    def lap(self, r, number, last_ms, position=17, bests=None, **kw):
+        """Over the line into this lap, and round to just before the line again."""
+        state = dict(session=5, lap=number, last_ms=last_ms, position=position, bests=bests, **kw)
+        for fraction in (0.0, 0.3, 0.6, 0.95):
+            r.step(fraction=fraction, **state)
+        return r
+
+    def out_lap(self, **kw):
+        r = Race()
+        r.step(session=5, lap=1, fraction=0.02, pit=1, position=20, **kw).step(session=5, lap=1, fraction=0.1, status=3, position=20, **kw)
+        for fraction in (0.5, 0.95):
+            r.step(session=5, lap=1, fraction=fraction, status=3, position=20, **kw)
+        return r
+
+    def test_decodes_every_format(self):
+        for fmt in (2024, 2025, 2026):
+            s = snap(fmt=fmt, session=5, position=3, bests=self.BESTS, status=3, invalid=True, time_left=400)
+            self.assertEqual((s.session, s.best_ms, s.next_ms, s.fastest_ms, s.last_safe), ("qualifying", 80300, 80200, 80000, 15))
+            self.assertEqual((s.lap_type, s.lap_invalid, s.time_left_s, s.gap_ahead_s, s.car_behind), ("out lap", True, 400, None, None))
+            self.assertEqual(snap(fmt=fmt, session=6).last_safe, 10)
+            self.assertEqual((snap(fmt=fmt, session=8).last_safe, snap(fmt=fmt, bests=self.BESTS).fastest_ms), (0, 0))
+
+    def test_a_whole_session(self):
+        r = self.out_lap(time_left=700)
+        self.assertEqual((r.said("Out lap. Warm up"), r.said("Flying lap coming up. Push.")), (1, 1))
+        self.lap(r, 2, 99000, position=20, time_left=590)
+        self.assertEqual((r.said("1:39"), r.said("10 minutes left")), (0, 1))                # nobody wants an out lap time
+        self.lap(r, 3, 81600, bests=self.BESTS, time_left=290)
+        self.assertIn("That was a 1:21.6. You're P17. 0.1 off P16, 1.6 off P1. You're in the drop zone. P15 is the last safe place.", r.heard)
+        self.lap(r, 4, 82100, bests=self.BESTS, time_left=200)
+        self.assertIn("1:22.1, 0.5 off your best.", r.heard)
+        self.lap(r, 5, 95000, bests=self.BESTS, time_left=115)                               # cooling down
+        self.assertEqual((r.said("1:35"), r.said("5 minutes left"), r.said("2 minutes left")), (0, 1, 1))
+        better = {1: 80000, 2: 80200, 3: 80300}
+        self.lap(r, 6, 80300, position=3, bests=better, time_left=30)
+        self.assertIn("Nice, 1:20.3, that's your best so far. You're P3. 0.1 off P2, 0.3 off P1.", r.heard)
+        self.assertEqual(r.said("The clock runs out on this lap"), 1)
+        r.step(3, session=5, lap=7, last_ms=79900, position=1, bests={1: 79900, 2: 80000}, time_left=0, finished=True)
+        self.assertEqual((r.said("Chequered flag. P1."), r.said("Nice, 1:19.9, that's your best so far. You're P1.")), (1, 1))
+        self.assertEqual((r.said("drop zone"), r.said("laps to go"), r.said("Radio check")), (1, 0, 1))
+
+    def test_a_lap_that_does_not_count(self):
+        r = self.out_lap()
+        self.lap(r, 2, 0)
+        r.step(session=5, lap=3, last_ms=81600, position=17)
+        r.step(3, session=5, lap=3, fraction=0.5, last_ms=81600, position=17, invalid=True)
+        r.step(session=5, lap=4, last_ms=80000, position=17)
+        self.assertEqual((r.said("This lap won't count"), r.said("1:20.0, but that lap doesn't count")), (1, 1))
+        self.assertEqual(r.eng.best, 81600)
+
+    def test_others_go_faster(self):
+        r = self.out_lap()
+        self.lap(r, 2, 0)
+        self.lap(r, 3, 81600, position=14)
+        for position in (15, 16, 17):                                                        # three cars in a row: one call
+            r.step(3, session=5, lap=3, fraction=0.96, last_ms=81600, position=position)
+        r.step(9, session=5, lap=3, fraction=0.96, last_ms=81600, position=17)
+        self.assertEqual([h for h in r.heard if "dropped" in h],
+                         ["We've dropped to P17. You're in the drop zone. P15 is the last safe place."])
+
+    def test_answers(self):
+        plan, ask = {"best_lap_ms": 80300}, lambda q, s, p: local_answer(q, s, p, {})
+        s = snap(session=5, position=3, bests=self.BESTS, time_left=250)
+        for question, answer in (("gap to pole?", "0.1 off P2, 0.3 off P1."), ("how long is left", "4 minutes left."),
+                                 ("what's my best lap", "Best lap is 1:20.3."), ("should I box", "no stop to plan"),
+                                 ("what position am I", "P3 of 20.")):
+            self.assertIn(answer, ask(question, s, plan), question)
+        self.assertIn("drop zone", ask("position", snap(session=5, position=18), plan))
+        self.assertEqual(ask("gap", snap(session=5, position=1, bests={1: 80300}), plan), "You're the fastest so far.")
+        self.assertIn("compare", ask("gap", snap(session=5, position=20), {}))
+        self.assertEqual(ask("how much time is left", snap(session=5, time_left=50), plan), "50 seconds left.")
+
+    def test_demo_order(self):
+        self.assertEqual(grid_order(0, 80000)[0], 20)
+        place, bests = grid_order(80130, 80000)
+        self.assertEqual((place, bests[place], bests[1], len(bests)), (4, 80130, 80000, 20))
+        self.assertEqual(sorted(bests.values()), list(bests.values()))
+
+
+class TimeTrialTest(unittest.TestCase):
+    TRIAL = dict(session=18, position=1, time_left=0)
+
+    def lap(self, r, number, last_ms, trial, stop=0.97, **kw):
+        for fraction in [f for f in (0.0, 0.08, 0.16, 0.24, 0.32, 0.4, 0.48, 0.56, 0.64, 0.72, 0.8, 0.88, 0.97) if f <= stop]:
+            r.step(1, lap=number, fraction=fraction, last_ms=last_ms, trial=trial, **self.TRIAL, **kw)
+        return r
+
+    def test_decodes_every_format(self):
+        for fmt in (2024, 2025, 2026):
+            s = snap(fmt=fmt, trial=(81000, 80500, 80200), **self.TRIAL)
+            self.assertEqual((s.session, s.best_ms, s.record_ms, s.rival_ms), ("time trial", 81000, 80500, 80200))
+            self.assertEqual(snap(fmt=fmt, trial=(0, 80500, 0), **self.TRIAL).best_ms, 0)
+            self.assertEqual(s.session_id, snap(fmt=fmt, uid=2, **self.TRIAL).session_id)
+
+    def test_personal_best_rival_and_restarts(self):
+        r = Race().step(1, lap=1, fraction=0.97, trial=(0, 81000, 80800), **self.TRIAL)         # the run-up
+        self.lap(r, 1, 0, (0, 81000, 80800))
+        self.lap(r, 2, 81500, (81500, 81000, 80800), stop=0.5)
+        self.assertIn("That was a 1:21.5. 0.5 off your personal best.", r.heard)
+        self.lap(r, 1, 0, (81500, 81000, 80800), uid=9)                                          # started over halfway
+        self.lap(r, 2, 80700, (80700, 80700, 80800), uid=9)                                      # the game already counts it
+        self.assertIn("New personal best, 1:20.7, 0.3 faster than before. That beats your rival.", r.heard)
+        self.lap(r, 3, 80900, (80700, 80700, 80800), uid=9, stop=0.4)
+        self.assertIn("1:20.9, 0.2 off your best.", r.heard)
+        self.lap(r, 4, 80900, (80700, 80700, 80800), uid=9)                                      # gave up, the count went up
+        self.assertEqual((r.said("1:20.9"), r.said("Radio check"), r.said("You're P"), r.said("fuel"), r.said("minutes")), (1, 1, 0, 0, 0))
+
+    def test_answers(self):
+        s, plan = snap(trial=(80700, 80500, 80200), **self.TRIAL), {"best_lap_ms": 80700}
+        self.assertEqual(local_answer("how far behind my rival", s, plan, {}), "0.5 behind your rival.")
+        self.assertEqual(local_answer("gap", replace(s, rival_ms=80800), plan, {}), "0.1 ahead of your rival.")
+        self.assertEqual(local_answer("gap", replace(s, rival_ms=0), plan, {}), "0.2 off your personal best.")
+        self.assertIn("doesn't matter", local_answer("fuel", s, plan, {}))
+
+    def drive(self, runs):
+        """[(lap number, mistakes, how much of the lap, session id)] with a run-up before every lap, through the real decoder."""
+        d, rec, coach, style, last, heard = F1Decoder(), Recorder(), Coach(), Style(), 0, []
+        for number, wrong, part, uid in runs:
+            lap = make_lap(wrong)
+            whole = lap["t"][-1]
+            for ms in [-900, -600, -300, *range(0, int(whole * part), 40)]:
+                now = {**at_time(lap, max(ms, 0)), **({"fraction": ms / 100000, "now_ms": 0} if ms < 0 else {})}
+                for p in packets(session=18, uid=uid, lap=number, last_ms=last, **now):
+                    d.feed(p)
+                while d.samples:
+                    p = d.samples.popleft()
+                    if rec.feed(p):
+                        coach.lap_done(rec.session, 0)
+                    coach.feed(p)
+                    heard.append(coach.split(p))
+                    style.feed(p)
+            last = int(whole) if part == 1 else last
+        return rec, style, [h for h in heard if h]
+
+    def test_starting_over_keeps_the_laps(self):
+        # Whatever the game does to the lap number and session id when you start over, nothing is lost or made up.
+        slow = {4: (15, 0, 0)}
+        for restart in ((1, 1), (3, 1), (1, 7)):
+            with self.subTest(lap=restart[0], uid=restart[1]):
+                again, uid = restart
+                rec, style, heard = self.drive([(1, {}, 1, 1), (2, slow, 0.5, 1), (again, slow, 1, uid), (again + 1, {}, 0.1, uid)])
+                whole = [int(make_lap(m)["t"][-1]) for m in ({}, slow)]
+                self.assertEqual([l["ms"] for l in rec.session["laps"]], whole)
+                self.assertEqual([l["note"] for l in rec.session["laps"]], ["", ""])
+                self.assertEqual(len({l["lap"] for l in rec.session["laps"]}), 2)
+                self.assertEqual(len(style.laps), 2)
+
+    def test_sector_calls(self):
+        slow = {1: (0, 0, 60), 2: (15, 0, 0)}
+        _, _, heard = self.drive([(1, {}, 1, 1), (2, slow, 1, 1), (3, {}, 1, 1)])
+        best, other = make_lap(), make_lap(slow)
+        lost = [(other["t"][i] - best["t"][i]) / 1000 for i in (167, 334)]           # a third and two thirds of the lap
+        self.assertEqual(heard[2:], ["First sector, same as your best.", "Second sector, same as your best."])
+        for text, name, seconds in zip(heard, ("First", "Second"), lost):
+            self.assertRegex(text, rf"^{name} sector, \d\.\d slower\.$")
+            self.assertAlmostEqual(float(text.split()[2]), seconds, delta=0.15)
+
+
+class DeviceTest(unittest.TestCase):
+    def test_tips_fit_the_device(self):
+        test = StyleTest()
+        test.setUp()
+        style = Style()
+        test.drive(style, 6, spin=0.4, lock=0.4)
+        for device in DEVICES:
+            r = style.report(device)
+            self.assertEqual(r["drives_with"], device)
+            self.assertIn(LOCK_TIP[device], r["tips"][0])
+            self.assertIn(SPIN_TIP[device], r["tips"][1])
+            self.assertEqual(len(r["traits"]), 1 if device == "keyboard" else 3)
+
+    def test_button_names(self):
+        for maker, binding, device, name in ((0x045E, "wheel:0:0", "controller", "A button"), (0x045E, "wheel:0:8", "wheel", "Left stick"),
+                                             (0x054C, "wheel:1:1", "controller", "Cross"), (0x046D, "wheel:0:4", "wheel", "Wheel button 5"),
+                                             (0, "wheel:0:4", "controller", "Controller button 5"), (0x045E, "wheel:0:34", "controller", "D-pad down")):
+            with mock.patch("voice._joy_maker", return_value=maker):
+                self.assertEqual(binding_name(binding, device), name)
+
+    def test_guess(self):
+        for makers, expected in (({}, "keyboard"), ({0: 0x045E}, "controller"), ({0: 0x045E, 2: 0x046D}, "wheel")):
+            with mock.patch("voice._winmm") as winmm, mock.patch("voice._joy_maker", side_effect=makers.get):
+                winmm.joyGetPosEx.side_effect = lambda d, info: 0 if d in makers else 165
+                self.assertEqual(guess_device(), expected)
+
+    def test_learning_a_button(self):
+        presses = iter([0, 0, 1 << 35])
+        with mock.patch("voice._joy_buttons", side_effect=lambda d: next(presses, 0) if d == 0 else 0), \
+                mock.patch("voice._key_down", return_value=False), mock.patch("time.sleep"):
+            self.assertEqual(learn_binding("controller", 1), "wheel:0:35")
+        with mock.patch("voice._joy_buttons", return_value=1) as joystick, mock.patch("time.sleep"), \
+                mock.patch("voice._key_down", side_effect=lambda code: code == 75):
+            self.assertEqual(learn_binding("keyboard", 1), "key:75")
+            joystick.assert_not_called()
 
 
 class TyreRequestTest(unittest.TestCase):
@@ -282,7 +486,7 @@ class ReviewTest(unittest.TestCase):
     def point(self, rec, lap, number, ms, last, game="F1", fraction=None):
         now = at_time(lap, ms)
         rec.feed(Point(game, 1, 0.0, number, fraction or now["fraction"], ms, last, "", "Monza", 5000, "race", 5, "soft",
-                       now["speed"], now["throttle"], now["brake"], now["x"], now["y"]))
+                       now["speed"], now["throttle"], now["brake"], now["x"], now["y"], 0))
 
     def test_flashback(self):
         rec, lap = Recorder(), make_lap()
@@ -352,7 +556,7 @@ class CoachTest(unittest.TestCase):
             for ms in range(0, int(lap["t"][-1]), 50):
                 now = at_time(lap, ms)
                 p = Point("F1", 1, 0.0, number, now["fraction"], ms, last, note if number > 2 else "", "Monza", 5000, "race", 5,
-                          "soft", now["speed"], now["throttle"], now["brake"], now["x"], now["y"])
+                          "soft", now["speed"], now["throttle"], now["brake"], now["x"], now["y"], 0)
                 said = [coach.lap_done(rec.session, most)] if rec.feed(p) else []
                 heard += [(number, ms / 1000, text) for text in said + [coach.feed(p)] if text]
             last = int(lap["t"][-1])
@@ -414,6 +618,12 @@ class UpdateTest(unittest.TestCase):
             with self.release("v99.0", **wrong), self.assertRaises((KeyError, ValueError, AttributeError)):
                 updates.find()
 
+    def test_says_why_it_cannot_look(self):
+        private = urllib.error.HTTPError("https://example.test", 404, "Not Found", {}, None)
+        for problem, words in ((private, "private"), (OSError("offline"), "internet")):
+            with mock.patch.object(updates, "find", side_effect=problem):
+                self.assertIn(words, Api(None).find_update()["error"])
+
     def test_a_wrong_or_cut_off_download_is_never_kept_or_run(self):
         good = hashlib.sha256(b"installer").hexdigest()
         with tempfile.TemporaryDirectory() as folder, mock.patch.object(updates, "DATA", Path(folder)), \
@@ -462,9 +672,11 @@ class AccountTest(unittest.TestCase):
                          ("ac", 0.4, "bm_george", False, True))
         settings.change(cfg, "voice.speed", "9")
         self.assertEqual(cfg["voice"]["speed"], 1.5)
+        settings.change(cfg, "drive_with", "keyboard")
+        self.assertEqual(settings.personal(cfg)["drive_with"], "keyboard")
         settings.change(cfg, "language", "it")
         self.assertEqual(voice["name"], "im_nicola")
-        for name, value in (("game", "gt7"), ("ai.model", "x"), ("topics.laps", "yes"), ("push_to_talk", "nope"),
+        for name, value in (("game", "gt7"), ("ai.model", "x"), ("topics.laps", "yes"), ("drive_with", "boat"), ("push_to_talk", "nope"),
                             ("voice.name", "bm_george")):
             with self.assertRaises((KeyError, ValueError)):
                 settings.change(cfg, name, value)
@@ -492,6 +704,11 @@ class LanguageTest(unittest.TestCase):
         r.step(8, lap=8, total_laps=20, position=4).step(8, lap=8, total_laps=20, position=6)
         r.step(lap=8, total_laps=20, rain_in=0).step(lap=9, finished=True, position=4)
         texts += r.heard
+        Race.everything = []
+        for case, test in ((QualifyingTest, "test_a_whole_session"), (QualifyingTest, "test_a_lap_that_does_not_count"),
+                           (QualifyingTest, "test_others_go_faster"), (TimeTrialTest, "test_personal_best_rival_and_restarts")):
+            getattr(case(), test)()
+        texts += Race.everything
         plan = {"laps_of_fuel": 6.5, "fuel_margin_laps": -0.5, "laps_to_go": 7, "laps_until_tyres_worn_out": 3,
                 "wear_per_lap": 4.0}
         style = {"tips": [], "changes": [{"name": "Front wing", "from": 25, "to": 26}, {"name": "Brake pressure", "from": 97, "to": 95}],
@@ -502,6 +719,16 @@ class LanguageTest(unittest.TestCase):
                 for q in ("fuel", "box", "tyres", "gap", "damage", "weather", "position", "last lap", "laps left", "setup",
                           "faster", "corner", "banana"):
                     texts.append(local_answer(q, s, p, style))
+        best, bests = {"best_lap_ms": 80300}, {1: 80000, 2: 80200, 3: 80300}
+        for s in (snap(session=5, position=3, bests=bests), snap(session=5, position=2, bests={1: 80000, 2: 80300}),
+                  snap(session=5, position=1, bests={1: 80300}), snap(session=5, position=19, time_left=40),
+                  *(snap(session=18, trial=t) for t in ((80300, 80100, 0), (80300, 80100, 80200), (80300, 80100, 80400)))):
+            for q in ("gap", "box", "fuel", "best lap", "time left", "position"):
+                texts.append(local_answer(q, s, best, style))
+        texts += [f"{name} sector, {how}." for name in ("First", "Second") for how in ("0.2 faster", "0.2 slower", "same as your best")]
+        texts += [f"You {what} for 1.2 seconds a lap. {tip}" for what, tips in (("lock the fronts", LOCK_TIP), ("spin the rears", SPIN_TIP))
+                  for tip in tips.values()]
+        texts += ["Qualifying at Monza.", "Time trial at Monza.", "Your review is ready."]
         texts += CoachTest().drive([{}, {1: (0, 30, 0), 4: (10, 30, 20), 6: (0, 0, 30)}, {}, {}])[1]
         texts += ["Corner after this one, brake 15 m earlier and get on the throttle earlier.",
                   "Corner 7, carry more speed through the middle."]
@@ -529,6 +756,8 @@ class LanguageTest(unittest.TestCase):
         self.assertEqual(translate("Try Front wing from 25 to 26, Brake pressure from 97 to 95.", "fr"),
                          "Essaie ceci : Aileron avant de 25 à 26, Pression des freins de 97 à 95.")
         self.assertEqual(translate("Race at Monza.", "pt"), "Corrida em Monza.")
+        self.assertEqual(translate("0.1 off P3, 0.4 off P1.", "es"), "A 0.1 de P3, a 0.4 de P1.")
+        self.assertEqual(translate("First sector, 0.2 faster.", "fr"), "Premier secteur, 0.2 plus rapide.")
         self.assertEqual(spoken("Tour en 1:23.4, 12 km/h plus lent, 40 m", "fr"),
                          "Tour en 1 23,4, 12 kilomètres heure plus lent, 40 mètres")
 
@@ -542,6 +771,8 @@ class LanguageTest(unittest.TestCase):
             self.assertIn("fuel", keywords(fuel, lang).split())
             self.assertIn("set soft tyres", tyre_request(soft, f1, lang), lang)
             self.assertIsNone(tyre_request(should, f1, lang), lang)
+            self.assertIn("record", keywords({"es": "¿Cuál es mi mejor vuelta?", "fr": "Mon meilleur tour ?", "it": "Il mio miglior giro?",
+                                              "pt": "Qual é minha melhor volta?"}[lang], lang).split())
             self.assertIn(GAME_PHRASES[lang]["soft"], translate(tyre_request(soft, f1, lang), lang))
             self.assertIn("check the pit menu", tyre_request(GAME_PHRASES[lang]["inter"], f1, lang))
             self.assertTrue(voices_for(lang))
@@ -550,8 +781,9 @@ class LanguageTest(unittest.TestCase):
 
 class ButtonTest(unittest.TestCase):
     def test_names(self):
-        self.assertEqual([binding_name(b) for b in ("key:75", "key:163", "key:113", "wheel:0:4")],
-                         ["K", "Right Ctrl", "F2", "Wheel button 5"])
+        with mock.patch("voice._joy_maker", return_value=0):
+            self.assertEqual([binding_name(b) for b in ("key:75", "key:163", "key:113", "wheel:0:4")],
+                             ["K", "Right Ctrl", "F2", "Wheel button 5"])
 
 
 class AssettoCorsaTest(unittest.TestCase):
@@ -578,6 +810,27 @@ class AssettoCorsaTest(unittest.TestCase):
         point = src.samples.pop()
         self.assertEqual((point.lap, point.lap_ms, point.speed, point.throttle, point.x, point.y, point.length),
                          (5, 31000, 212.5, 0.75, 10, -20, 7004.0))
+        def drive(session=None, tyres_out=0, **kw):
+            for k, v in dict(session=session, **kw).items():
+                if v is not None:
+                    setattr(g, k, v)
+            g.packetId += 1
+            p.numberOfTyresOut = tyres_out
+            maps[0][:ctypes.sizeof(g)], maps[1][:ctypes.sizeof(p)] = bytes(g), bytes(p)
+            s = src.poll()
+            return s.lap_type, s.lap_invalid, src.samples.pop().note
+        # Qualifying: out of the pits, over the line with the same lap count, then a lap with all four tyres off.
+        self.assertEqual(drive(1, completedLaps=0, isInPit=1, normalizedCarPosition=0.97, iCurrentTime=0, iBestTime=0), ("", False, "pit stop"))
+        self.assertEqual(drive(isInPit=0, isInPitLane=1, normalizedCarPosition=0.02), ("", False, "pit stop"))
+        self.assertEqual(drive(isInPitLane=0, normalizedCarPosition=0.1, iCurrentTime=9000), ("out lap", False, "out lap"))
+        self.assertEqual(drive(normalizedCarPosition=0.99, iCurrentTime=90000), ("out lap", False, "out lap"))
+        self.assertEqual(drive(normalizedCarPosition=0.01, iCurrentTime=500), ("", False, ""))
+        self.assertEqual(drive(tyres_out=4, normalizedCarPosition=0.3, iCurrentTime=30000), ("", True, "not valid"))
+        self.assertEqual(drive(normalizedCarPosition=0.5, iCurrentTime=50000), ("", True, "not valid"))
+        self.assertEqual(drive(normalizedCarPosition=0.0, iCurrentTime=100, completedLaps=1), ("", False, ""))
+        drive(iBestTime=95000)
+        self.assertEqual(src.poll().best_ms, 95000)
+        src.samples.clear()
         g.status = 3                                      # paused
         maps[0][:ctypes.sizeof(g)] = bytes(g)
         self.assertIsNone(src.poll())

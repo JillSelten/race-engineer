@@ -11,6 +11,7 @@ LEAD = 7.5              # seconds before braking: about one to start talking, tw
 EARLY = 14              # corners this close after the line clash with the lap report, so they get their tip before the line
 WINDOW = 3
 MOST_METRES = 20        # move a braking point in small steps
+GAVE_UP = 3             # seconds down on your best: not a serious lap, so no sector times
 
 
 def advice(mine, best):
@@ -33,16 +34,19 @@ def advice(mine, best):
 class Coach:
     def __init__(self):
         self.uid, self.plan, self.coached = None, [], []
+        self.clock = self.last = self.delta = None      # delta: seconds against your best lap, right now
 
     def lap_done(self, session, most):
         """Pick the corners to work on next. Returns praise if the last tips helped."""
         self.plan = []
         good = good_laps(session["laps"])
-        if not most or len(good) < 2:
+        if not good:
             return ""
         best, last = Lap(min(good, key=lambda l: l["ms"])), good[-1]["lap"]
-        self.lows, borders = find_corners(best.v)
         self.clock = best.t / 1000                      # seconds into the lap at every step
+        if not most or len(good) < 2:
+            return ""
+        self.lows, borders = find_corners(best.v)
         metres = (session["length"] or 5000) / STEPS
         table = {l["lap"]: split(l, self.lows, borders, metres) for l in good}
         praise = self._praise(table, last)
@@ -70,7 +74,8 @@ class Coach:
         """Take one Point. Returns a tip when it's the moment to say it."""
         if p.uid != self.uid:
             self.uid, self.plan, self.coached = p.uid, [], []
-        if not self.plan or p.note in ("pit stop", "safety car"):
+            self.clock = self.last = self.delta = None
+        if not self.plan or p.note in ("pit stop", "safety car", "out lap", "in lap"):
             return ""
         lap, now = self.clock[-1], float(np.interp(p.fraction, GRID, self.clock))
         until = lambda moment: (moment - now) % lap
@@ -86,3 +91,17 @@ class Coach:
                     else f"Corner {idea['corner']}"
                 return f"{where}, {idea['tip']}."
         return ""
+
+    def split(self, p):
+        """Compare this lap with your best one. Returns a call at the end of the first two sectors. Call after feed."""
+        q, self.last = self.last, p
+        if self.clock is None or p.note or p.fraction <= 0:
+            self.delta = None
+            return ""
+        self.delta = p.lap_ms / 1000 - float(np.interp(p.fraction, GRID, self.clock))
+        if q is None or p.lap != q.lap or p.sector not in (1, 2) or p.sector != q.sector + 1 or self.delta > GAVE_UP:
+            return ""
+        name = "First" if p.sector == 1 else "Second"
+        if abs(self.delta) < 0.05:
+            return f"{name} sector, same as your best."
+        return f"{name} sector, {abs(self.delta):.1f} {'slower' if self.delta > 0 else 'faster'}."

@@ -2,10 +2,12 @@
 
 A race engineer that talks to you while you drive in F1 24, F1 25 or the original Assetto Corsa. Windows only.
 
-- **Race:** live position, gaps, tyres, fuel and damage. Hold a key or wheel button and ask, like "how's my fuel?"
+- **Live:** position, gaps, tyres, fuel and damage. Hold a key or a button on your wheel or controller and ask, like "how's my fuel?"
+- **Race, practice, qualifying and time trial:** in qualifying it calls lap and sector times, how far you are off P1, the time
+  left and the drop zone. In time trial it compares you with your personal best and your rival. Restart a lap as often as you like.
 - **Coaching:** short tips just before a corner, like "brake 20 metres later" or "get on the throttle earlier". They come from
   your own fastest run through that corner, and start after two clean laps.
-- **Review:** after a race, a track map and a list of corners where you lost and gained time, and why.
+- **Review:** after a session, a track map and a list of corners where you lost and gained time, and why.
   Corners are counted from the start line and can differ from the official turn numbers.
 - **Driving and setup (F1):** how you drive, and small setup changes to try. It checks if they made you faster.
 - **Drivers:** everyone signs in with their own name and keeps their own settings, laps and reviews.
@@ -13,19 +15,23 @@ A race engineer that talks to you while you drive in F1 24, F1 25 or the origina
 ## Start
 
 1. Download **`RaceEngineerSetup.exe`** from the [latest release](../../releases/latest) and run it. You need 64-bit Windows 10 or 11.
+   While this repo is private, only its owner can download it, signed in to GitHub.
 2. Windows may say "Windows protected your PC", because the app isn't signed with a paid certificate. Press "More info", then "Run anyway".
 3. The first start downloads about 500 MB of voice and speech models.
 4. Add a driver, then press "Play a demo race" to hear it, or start your game.
 
 **Updates:** the app looks for a new version when it starts, and installs it only when you press Update. You can also look
 yourself in Settings. Your drivers, laps and settings stay the same, also if you uninstall the app.
+This only works when the repo is public. While it's private, download the new installer here and run it over the old version.
 
-Pick the game, language, voice, volume, talk button and what your engineer tells you in Settings.
+Pick the game, wheel, controller or keyboard, language, voice, volume, talk button and what your engineer tells you in Settings.
+What you drive with changes the driving tips and the names of the buttons.
 
 ## Game setup
 
 - **F1 24 / F1 25:** Settings > Telemetry Settings: UDP Telemetry on, IP 127.0.0.1, port 20777, format 2024, 2025 or 2026.
-- **Assetto Corsa:** nothing to set up. The game doesn't share gaps, other cars, weather or setups this way, so those parts are F1 only.
+- **Assetto Corsa:** nothing to set up. The game doesn't share gaps, other cars' times, weather, setups or your all-time personal
+  best this way, so those parts are F1 only. A lap with all four tyres off the track is treated as not valid.
 
 ## Changing tyres by voice (F1)
 
@@ -60,7 +66,7 @@ To release a new version: raise `VERSION` in `updates.py`, run the tests and `bu
 
     gh release create v1.1 dist/RaceEngineerSetup.exe --title "Race Engineer 1.1" --notes "What's new"
 
-Every installed app offers that release at its next start. The app checks the download against the SHA-256 that GitHub shows for it.
+If the repo is public, every installed app offers that release at its next start. The app checks the download against the SHA-256 that GitHub shows for it.
 
 ## Built with
 

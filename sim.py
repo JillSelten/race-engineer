@@ -15,14 +15,16 @@ CAR_SETUP = dict(zip(SETUP_FIELDS, (25, 20, 60, 45, -3.0, -1.5, 0.02, 0.15, 30, 
 def packets(fmt=2026, uid=1, lap=1, fraction=0.0, total_laps=8, position=5, fuel=20.0, wear=5.0, last_ms=0,
             gap_ahead_ms=1800, gap_behind_ms=2500, weather=0, rain_in=None, safety_car=0, wing=0, pit=0,
             finished=False, session=15, player=3, temp=95, penalties=0, t=0.0, speed=200, throttle=0.0, brake=0.0,
-            steer=0.0, front_slip=0.0, rear_slip=0.0, front_ratio=0.0, rear_ratio=0.0, setup=None, now_ms=0, x=0.0, y=0.0):
+            steer=0.0, front_slip=0.0, rear_slip=0.0, front_ratio=0.0, rear_ratio=0.0, setup=None, now_ms=0, x=0.0, y=0.0,
+            status=1, invalid=False, time_left=3600, bests=None, trial=None):
+    """status: 1 flying lap, 2 in lap, 3 out lap. bests: {position: best lap in ms}. trial: (session, personal, rival) in ms."""
     lay = FORMATS[fmt]
     n, sizes = lay["cars"], lay["sizes"]
     head = lambda pid: HEADER.pack(fmt, fmt % 100, 1, 0, 1, pid, uid, t, 0, 0, player, 255)
     size = lambda pid: sizes[pid] - HEADER.size
 
     s = bytearray(size(1))
-    SESSION.pack_into(s, 0, weather, 30, 22, total_laps, 5000, session, 11, 0, 3600, 7200)
+    SESSION.pack_into(s, 0, weather, 30, 22, total_laps, 5000, session, 11, 0, int(time_left), 7200)
     s[124] = safety_car
     if rain_in is not None:
         s[126] = 1
@@ -31,19 +33,20 @@ def packets(fmt=2026, uid=1, lap=1, fraction=0.0, total_laps=8, position=5, fuel
     # Player is car `player`, the others fill the remaining positions in order.
     others = iter(i for i in range(n) if i != player)
     order = {pos: player if pos == position else next(others) for pos in range(1, 21)}
-    laps, status, telem, damage, setups, motion = (bytearray(size(i)) for i in (2, 7, 6, 10, 5, 13))
+    laps, state, telem, damage, setups, motion = (bytearray(size(i)) for i in (2, 7, 6, 10, 5, 13))
     place = bytearray(size(0))
     struct.pack_into("<3f", place, player * lay["motion"], x, 0.0, y)
     for pos, car in order.items():
         me = car == player
         gap = gap_ahead_ms if me else gap_behind_ms if pos == position + 1 else 3000
-        small = [pos, lap, pit if me else 0, 0, 0, 0, penalties if me else 0, 0, 0, 0, 0, pos, 1,
+        small = [pos, lap, pit if me else 0, 0, min(2, max(0, int(fraction * 3))), int(me and invalid),
+                 penalties if me else 0, 0, 0, 0, 0, pos, status if me else 1,
                  3 if me and finished else 2, 0]
         LAP.pack_into(laps, car * LAP.size, last_ms, int(now_ms), 0, 0, 0, 0, 0 if pos == 1 else gap, 0, 0, 0,
                       fraction * 5000, 0.0, 0.0, *small, 0, 0, 0, 0.0, 0)
-        STATUS.pack_into(status, car * lay["status"], 0, 0, 1, 55, 0, fuel, 110.0, 0.0, 13000, 4000, 8, 0, 0,
+        STATUS.pack_into(state, car * lay["status"], 0, 0, 1, 55, 0, fuel, 110.0, 0.0, 13000, 4000, 8, 0, 0,
                          18, 17, 4, 0)
-        struct.pack_into("<f", status, car * lay["status"] + 37, 2_000_000.0)
+        struct.pack_into("<f", state, car * lay["status"] + 37, 2_000_000.0)
         telem[car * lay["telem"] + 34: car * lay["telem"] + 38] = bytes([temp - 5, temp - 5, temp, temp])
         # rear-left, rear-right, front-left, front-right
         struct.pack_into("<4f", damage, car * lay["damage"], wear - 2, wear - 2, wear, wear - 1)
@@ -58,8 +61,19 @@ def packets(fmt=2026, uid=1, lap=1, fraction=0.0, total_laps=8, position=5, fuel
         at = 1 + car * lay["part"] + lay["name"][0]
         name = f"DRIVER{car}".encode()
         people[at: at + len(name)] = name
-    out = [head(i) + bytes(b) for i, b in ((0, place), (1, s), (2, laps), (4, people), (5, setups), (7, status), (10, damage),
+    out = [head(i) + bytes(b) for i, b in ((0, place), (1, s), (2, laps), (4, people), (5, setups), (7, state), (10, damage),
                                            (13, motion), (6, telem))]
+    for pos, ms in (bests or {}).items():               # the game sends these one car at a time
+        history = bytearray(size(11))
+        history[0], history[1], history[3] = order[pos], lap, 1 if ms else 0
+        struct.pack_into("<I", history, 7, ms)
+        out.append(head(11) + bytes(history))
+    if trial:
+        times, one = bytearray(size(14)), size(14) // 3
+        for i, ms in enumerate(trial):
+            struct.pack_into("<I", times, (i + 1) * one - 22, ms)
+            times[(i + 1) * one - 1] = 1 if ms else 0
+        out.append(head(14) + bytes(times))
     if 16 in sizes:
         out.append(head(16) + bytes(size(16)))
     return out
@@ -148,5 +162,43 @@ def run_race(port, stop, lap_seconds=8.0):
         for packet in packets(**state):
             sock.sendto(packet, ("127.0.0.1", port))
         if t > count + 0.5:
+            return
+        time.sleep(0.02)
+
+
+# Out of the pits, two quick laps, one that doesn't count, and a last one as the clock runs out.
+QUALIFYING_LAPS = [{}, {1: (15, 0, 40), 4: (14, 30, 0), 6: (8, 0, 30)}, {4: (10, 20, 0), 8: (5, 0, 20)},
+                   {2: (0, 30, 0), 6: (0, 0, 30)}, {7: (3, 0, 0)}]
+
+
+def grid_order(mine, leader):
+    """(my position, {position: best lap}) with 19 rivals, 60 ms apart. mine is my best lap, or 0 without one."""
+    rivals = [leader + 60 * i for i in range(19)]
+    place = 1 + sum(r <= mine for r in rivals) if mine else 20
+    return place, dict(enumerate(rivals[:place - 1] + [mine] + rivals[place - 1:], 1))
+
+
+def run_qualifying(port, stop, lap_seconds=13.0):
+    """The first part of qualifying, sent over UDP like the real game."""
+    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    laps, count = [make_lap(m) for m in QUALIFYING_LAPS], len(QUALIFYING_LAPS)
+    times = [int(l["t"][-1]) for l in laps]
+    counted = [0, times[1], times[2], 0, times[4]]
+    start, uid, leader = time.monotonic(), time.time_ns(), min(times[1:]) - 150
+    while not stop.is_set():
+        t = (time.monotonic() - start) / lap_seconds
+        done = min(int(t), count)
+        now = min(done, count - 1)
+        ms = (t % 1 if t < count else 1.0) * laps[now]["t"][-1]
+        place, bests = grid_order(min((c for c in counted[:done] if c), default=0), leader)
+        state = dict(uid=uid, session=5, lap=done + 1, fuel=max(1.0, 12 - 1.6 * t), wear=2 + 3 * t,
+                     last_ms=times[done - 1] if done else 0, position=place, bests=bests,
+                     pit=1 if t < 0.06 else 0, status=3 if t < 1 else 1, invalid=3.4 < t < 4, finished=t >= count,
+                     time_left=max(0.0, (count - 0.6 - t) * 80), t=(sum(times[:done]) + ms) / 1000, **at_time(laps[now], ms))
+        if t >= count:                                  # over the line for the last time
+            state.update(at_time(laps[now], 60 + 1000 * (t - count)))
+        for packet in packets(**state):
+            sock.sendto(packet, ("127.0.0.1", port))
+        if t > count + 0.4:
             return
         time.sleep(0.02)

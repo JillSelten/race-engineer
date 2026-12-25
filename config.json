@@ -4,6 +4,7 @@
   "lap_report_every": 1,
   "coaching": 2,
   "game": "auto",
+  "drive_with": "wheel",
   "look": "auto",
   "units": "metric",
   "claude": true,

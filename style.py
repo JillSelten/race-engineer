@@ -31,6 +31,14 @@ SETUP = {
     "rear_left_pressure": ("Rear left tyre", " psi", None, None),
 }
 
+# The same habit needs different hands (or fingers) to fix.
+LOCK_TIP = {"wheel": "Brake hard at first, then ease off as you turn in.",
+            "controller": "Pull the brake trigger hard at first, then ease off as you turn in.",
+            "keyboard": "Let go of the brake key before you turn in."}
+SPIN_TIP = {"wheel": "Squeeze the throttle and shift up a little earlier out of slow corners.",
+            "controller": "Pull the throttle trigger slowly and shift up a little earlier out of slow corners.",
+            "keyboard": "Tap the throttle key and shift up a little earlier out of slow corners."}
+
 # For each problem, changes to try in order.
 FIXES = {
     "lockups": [("brake_pressure", -2, "Your front tyres lock when you hit the brakes."),
@@ -121,12 +129,14 @@ class Style:
         p, added = self.prev, False
         self.track = s.track
         if p is None or s.uid != p.uid or s.lap not in (p.lap, p.lap + 1):
-            self.samples, self.clean = [], False            # joined part-way, or jumped back
+            # Joined part-way, or jumped back. A time trial starts with a run-up, so its first lap is a real one.
+            self.samples, self.clean = [], s.session == "time trial" and s.fraction < 0.03
         elif s.lap == p.lap + 1:
             added = self._finish(p, s.last_lap_ms)
             self.samples, self.clean = [], True
         elif s.fraction < p.fraction - 0.01:
-            self.clean = False                              # flashback
+            # Went back. From the start line that's a whole new lap, from anywhere else a flashback.
+            self.samples, self.clean = [], s.fraction < 0.03
         if not s.usable:
             self.clean = False
         self.samples.append(s)
@@ -134,7 +144,7 @@ class Style:
         return added
 
     def _finish(self, last, ms):
-        if not self.clean or ms <= 0 or len(self.samples) < 50:
+        if not self.clean or ms <= 0 or len(self.samples) < 50 or last.fraction < 0.97:
             return False
         times = [lap["ms"] for lap in self.laps if lap["track"] == last.track and lap["tyre"] == last.tyre]
         if times and ms > min(times) * 1.07:                # a spin or a cool-down lap
@@ -189,7 +199,7 @@ class Style:
 
     # ---- advice
 
-    def report(self):
+    def report(self, device="wheel"):
         stints = self._stints()
         laps = stints[-1][-5:] if stints else []
         setup = (self.prev.setup if self.prev and self.prev.track == self.track else None) \
@@ -197,12 +207,12 @@ class Style:
         if laps and setup != laps[-1]["setup"]:
             laps = []                                       # setup just changed, wait for new laps
         out = {"track": self.track, "laps": len(laps), "needed": MIN_LAPS, "traits": [], "balance": [],
-               "tips": [], "changes": [], "verdict": "", "sheet": []}
+               "tips": [], "changes": [], "verdict": "", "sheet": [], "drives_with": device}
 
         # Style is about the driver, so it can use recent laps from any track or setup.
         recent = self.laps[-8:]
         if len(recent) >= MIN_LAPS:
-            out["traits"], out["tips"] = self._traits(recent), self._tips(recent)
+            out["traits"], out["tips"] = self._traits(recent, device), self._tips(recent, device)
         change = self._last_change() if laps else None
         if change:
             diff = change[0] / 1000
@@ -231,11 +241,13 @@ class Style:
     def _feel(value):
         return "Understeer" if value > UNDERSTEER else "Oversteer" if value < OVERSTEER else "Balanced"
 
-    def _traits(self, laps):
+    def _traits(self, laps, device):
         scale = lambda v, low, high: max(0.0, min(1.0, (v - low) / (high - low)))
         throttle, brake = self._average(laps, "throttle_ramp_s"), self._average(laps, "brake_ramp_s")
         traits = [{"name": "Corner entry", "low": "Brakes in a straight line", "high": "Brakes into the corner",
                    "value": scale(self._average(laps, "trail_share"), 0, 0.6)}]
+        if device == "keyboard":                            # a key is on or off, so the rest says nothing about you
+            return traits
         if brake is not None:
             traits.append({"name": "Braking", "low": "Gentle", "high": "Sharp", "value": scale(-brake, -0.6, -0.1)})
         if throttle is not None:
@@ -243,15 +255,13 @@ class Style:
                            "value": scale(-throttle, -2.0, -0.4)})
         return traits
 
-    def _tips(self, laps):
+    def _tips(self, laps, device):
         coast, spin, lock = (self._average(laps, k) for k in ("coast_s", "spin_s", "lock_s"))
         tips = []
         if lock > LOCK_S:
-            tips.append(f"You lock the fronts for {lock:.1f} seconds a lap. Brake hard at first, "
-                        "then ease off as you turn in.")
+            tips.append(f"You lock the fronts for {lock:.1f} seconds a lap. {LOCK_TIP[device]}")
         if spin > SPIN_S:
-            tips.append(f"You spin the rears for {spin:.1f} seconds a lap. Squeeze the throttle and "
-                        "shift up a little earlier out of slow corners.")
+            tips.append(f"You spin the rears for {spin:.1f} seconds a lap. {SPIN_TIP[device]}")
         if coast > COAST_S:
             tips.append(f"You roll without throttle or brake for {coast:.1f} seconds a lap. "
                         "Brake a bit later, then go straight back to the throttle.")

@@ -186,11 +186,32 @@ _KEY_NAMES = {8: "Backspace", 9: "Tab", 13: "Enter", 20: "Caps Lock", 32: "Space
               35: "End", 36: "Home", 37: "Left", 38: "Up", 39: "Right", 40: "Down", 45: "Insert", 46: "Delete",
               160: "Left Shift", 161: "Right Shift", 162: "Left Ctrl", 163: "Right Ctrl", 164: "Left Alt",
               165: "Right Alt"}
+DEVICES = {"wheel": "Wheel", "controller": "Controller", "keyboard": "Keyboard"}
+# Buttons in the order Windows numbers them, by the USB number of the maker.
+_PADS = {0x045E: ("A", "B", "X", "Y", "LB", "RB", "View", "Menu", "Left stick", "Right stick"),
+         0x054C: ("Square", "Cross", "Circle", "Triangle", "L1", "R1", "L2", "R2", "Create", "Options", "L3", "R3")}
+_DPAD = 32              # the D-pad isn't a button in Windows, so it gets numbers after the 32 real ones
 
 
 def _joy_buttons(device):
-    info = _JoyInfo(size=ctypes.sizeof(_JoyInfo), flags=0x80)
-    return info.buttons if _winmm.joyGetPosEx(device, ctypes.byref(info)) == 0 else 0
+    info = _JoyInfo(size=ctypes.sizeof(_JoyInfo), flags=0xC0)      # buttons and D-pad
+    if _winmm.joyGetPosEx(device, ctypes.byref(info)) != 0:
+        return 0
+    return info.buttons | (1 << (_DPAD + info.pov // 9000) if info.pov < 36000 else 0)
+
+
+def _joy_maker(device):
+    caps = ctypes.create_string_buffer(728)                        # JOYCAPSW, starts with the maker's number
+    return int.from_bytes(caps.raw[:2], "little") if _winmm.joyGetDevCapsW(device, caps, 728) == 0 else 0
+
+
+def guess_device():
+    """What this driver probably drives with, from what is plugged in."""
+    info = _JoyInfo(size=ctypes.sizeof(_JoyInfo), flags=0xC0)
+    makers = [_joy_maker(d) for d in range(16) if _winmm.joyGetPosEx(d, ctypes.byref(info)) == 0]
+    if any(m not in _PADS for m in makers):
+        return "wheel"
+    return "controller" if makers else "keyboard"
 
 
 def _key_down(code):
@@ -211,10 +232,15 @@ def binding_down(binding):
     return _key_down(n[0]) if kind == "key" else bool(_joy_buttons(n[0]) >> n[1] & 1)
 
 
-def binding_name(binding):
+def binding_name(binding, device="wheel"):
     kind, n = _parse(binding)
-    if kind == "wheel":
-        return f"Wheel button {n[1] + 1}"
+    if kind == "wheel":                              # any game controller, older settings call them all this
+        if n[1] >= _DPAD:
+            return "D-pad " + ("up", "right", "down", "left")[(n[1] - _DPAD) % 4]
+        names = _PADS.get(_joy_maker(n[0]), ())
+        if n[1] < len(names):
+            return names[n[1]] if len(names[n[1]]) > 2 else names[n[1]] + " button"
+        return f"{'Controller' if names or device == 'controller' else 'Wheel'} button {n[1] + 1}"
     code = n[0]
     if 48 <= code <= 57 or 65 <= code <= 90:
         return chr(code)
@@ -225,11 +251,11 @@ def binding_name(binding):
     return _KEY_NAMES.get(code, f"Key {code}")
 
 
-def learn_binding(timeout=10):
-    """Wait for a key or wheel button and return its binding string. None on Esc or timeout."""
+def learn_binding(device="wheel", timeout=10):
+    """Wait for a key, or a wheel or controller button, and return its binding string. None on Esc or timeout."""
     keys = [c for c in range(8, 255) if c not in (16, 17, 18)]   # skip generic shift/ctrl/alt
     time.sleep(0.4)                                              # ignore the key that opened this
-    resting = {d: _joy_buttons(d) for d in range(16)}
+    resting = {} if device == "keyboard" else {d: _joy_buttons(d) for d in range(16)}
     end = time.monotonic() + timeout
     while time.monotonic() < end:
         for d, before in resting.items():

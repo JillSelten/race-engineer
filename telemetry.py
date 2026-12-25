@@ -52,6 +52,14 @@ class Snapshot:
     ers_percent: int | None = None
     pit_window: tuple | None = None   # the game's own (ideal lap, latest lap)
     overtake_ready: bool = False
+    # Practice, qualifying and time trial. Times are 0 while unknown.
+    lap_type: str = ""                # out lap / in lap, empty for a normal lap
+    best_ms: int = 0                  # your best lap this session
+    record_ms: int = 0                # your personal best at this track (F1 time trial)
+    rival_ms: int = 0                 # the rival you picked (F1 time trial)
+    fastest_ms: int = 0               # the quickest lap of anyone (F1)
+    next_ms: int = 0                  # the best lap of whoever is one place ahead (F1)
+    last_safe: int = 0                # last place that gets through this part of qualifying (F1)
 
 
 @dataclass
@@ -64,7 +72,7 @@ class Point:
     fraction: float
     lap_ms: int
     last_lap_ms: int
-    note: str                         # why this isn't normal running: pit stop / not valid / safety car
+    note: str                         # why this isn't normal running: pit stop / out lap / in lap / not valid / safety car
     track: str
     length: float                     # metres
     session: str
@@ -75,10 +83,11 @@ class Point:
     brake: float
     x: float | None                   # place on the map, in metres
     y: float | None
+    sector: int                       # 0, 1, 2
 
     @property
     def usable(self):
-        return not self.note
+        return self.note in ("", "out lap", "in lap")       # those two are ruled out by their pit stop and lap time
 
 
 @dataclass
@@ -109,11 +118,14 @@ SETUP_FIELDS = ("front_wing", "rear_wing", "diff_on_throttle", "diff_off_throttl
 # A packet whose size differs is ignored, so a changed layout can't produce nonsense calls.
 FORMATS = {
     2024: dict(cars=22, motion=60, telem=60, status=55, damage=42, wings=24, part=60, name=(7, 48),
-               sizes={0: 1349, 1: 753, 2: 1285, 4: 1350, 5: 1133, 6: 1352, 7: 1239, 10: 953, 13: 237}),
+               sizes={0: 1349, 1: 753, 2: 1285, 4: 1350, 5: 1133, 6: 1352, 7: 1239, 10: 953, 11: 1460, 13: 237,
+                      14: 101}),
     2025: dict(cars=22, motion=60, telem=60, status=55, damage=46, wings=28, part=57, name=(7, 32),
-               sizes={0: 1349, 1: 753, 2: 1285, 4: 1284, 5: 1133, 6: 1352, 7: 1239, 10: 1041, 13: 273}),
+               sizes={0: 1349, 1: 753, 2: 1285, 4: 1284, 5: 1133, 6: 1352, 7: 1239, 10: 1041, 11: 1460, 13: 273,
+                      14: 101}),
     2026: dict(cars=24, motion=54, telem=59, status=59, damage=46, wings=28, part=60, name=(10, 32),
-               sizes={0: 1325, 1: 926, 2: 1399, 4: 1470, 5: 1233, 6: 1448, 7: 1445, 10: 1133, 13: 273, 16: 269}),
+               sizes={0: 1325, 1: 926, 2: 1399, 4: 1470, 5: 1233, 6: 1448, 7: 1445, 10: 1133, 11: 1460, 13: 273,
+                      14: 104, 16: 269}),
 }
 TRACKS = {0: "Melbourne", 2: "Shanghai", 3: "Bahrain", 4: "Catalunya", 5: "Monaco", 6: "Montreal",
           7: "Silverstone", 9: "Hungaroring", 10: "Spa", 11: "Monza", 12: "Singapore", 13: "Suzuka",
@@ -137,6 +149,17 @@ def _session_name(kind):
     return "time trial" if kind == 18 else "other"
 
 
+def _lap_type(session, status):
+    return {2: "in lap", 3: "out lap"}.get(status, "") if session in ("practice", "qualifying") else ""
+
+
+def _last_safe(kind, cars):
+    """The last place that goes through. Only the first two parts of full qualifying drop anyone."""
+    if cars < 18:
+        return 0
+    return {5: 10 + (cars - 10) // 2, 10: 10 + (cars - 10) // 2, 6: 10, 11: 10}.get(kind, 0)
+
+
 def _wheels(v):
     """F1 sends rear-left, rear-right, front-left, front-right."""
     return (v[2], v[3], v[0], v[1])
@@ -152,6 +175,7 @@ class F1Decoder:
     def _reset(self):
         self.packets = {}
         self.names = {}
+        self.bests = {}          # car -> its best lap in ms, for sessions where that decides the order
 
     def feed(self, data):
         if len(data) < HEADER.size:
@@ -180,8 +204,24 @@ class F1Decoder:
             for i in range(layout["cars"]):
                 raw = data[HEADER.size + 1 + i * layout["part"] + start:][:length]
                 self.names[i] = raw.split(b"\0")[0].decode("utf-8", "replace")
+        elif packet_id == 11:                       # lap history, one car at a time
+            car, best_lap = data[HEADER.size], data[HEADER.size + 3]
+            self.bests[car] = struct.unpack_from("<I", data, HEADER.size + 7 + 14 * (best_lap - 1))[0] \
+                if 1 <= best_lap <= 100 else 0
         elif packet_id == 6 and all(k in self.packets for k in (1, 2, 7, 13)):
             self.samples.append(self._sample(head[7]))
+
+    def _run(self, kind, track):
+        """What counts as one session. Starting a time trial lap over must not begin a new one."""
+        return ("time trial", track) if kind == 18 else self.uid
+
+    def _trial(self, which):
+        """A time from the time trial packet: 0 = this session, 1 = personal best, 2 = rival."""
+        p = self.packets.get(14, b"")
+        size = len(p) // 3                          # a byte longer in 2026, the time and the end stay the same
+        if not size or not p[(which + 1) * size - 1]:
+            return 0
+        return struct.unpack_from("<I", p, (which + 1) * size - 22)[0]
 
     def _sample(self, t):
         p, me = self.packets, self.player
@@ -196,12 +236,14 @@ class F1Decoder:
             values = SETUP.unpack_from(p[5], me * SETUP.size)
             setup = {k: round(v, 3) for k, v in zip(SETUP_FIELDS, values)}
         x, _, y = struct.unpack_from("<3f", p[0], me * self.layout["motion"]) if 0 in p else (None,) * 3
-        note = "pit stop" if lap[15] else "safety car" if p[1][124] else "not valid" if lap[18] else ""
+        session = _session_name(s[5])
+        note = "pit stop" if lap[15] else "safety car" if p[1][124] else "not valid" if lap[18] \
+            else _lap_type(session, lap[25])
         return DriveSample(
-            game="F1", uid=self.uid, t=t, lap=lap[14], fraction=lap[10] / s[4] if s[4] else 0.0,
+            game="F1", uid=self._run(s[5], s[6]), t=t, lap=lap[14], fraction=lap[10] / s[4] if s[4] else 0.0,
             lap_ms=lap[1], last_lap_ms=lap[0], note=note, track=TRACKS.get(s[6], "unknown"), length=s[4],
-            session=_session_name(s[5]), position=lap[13], tyre=COMPOUNDS.get(status[14], "unknown"),
-            speed=speed, throttle=throttle, brake=brake, x=x, y=y, steer=abs(steer),
+            session=session, position=lap[13], tyre=COMPOUNDS.get(status[14], "unknown"),
+            speed=speed, throttle=throttle, brake=brake, x=x, y=y, sector=lap[17], steer=abs(steer),
             front_slip=mean(angle[2], angle[3]), rear_slip=mean(angle[0], angle[1]),
             front_ratio=max(abs(ratio[2]), abs(ratio[3])), rear_ratio=max(abs(ratio[0]), abs(ratio[1])), setup=setup)
 
@@ -240,13 +282,15 @@ class F1Decoder:
                     rain = sample[1]
                     break
         session = _session_name(kind)
+        race = session == "race"
+        place = {l[13]: i for i, l in enumerate(laps) if l[13]}
         overtake = False
         if 16 in p:                                 # 2026 rules: overtake mode replaces DRS
             aero = p[16][me * 10: me * 10 + 10]
             overtake = bool(aero[4])
         return Snapshot(
-            game="F1", session_id=self.uid, session=session, track=TRACKS.get(track, "unknown"),
-            lap=lap[14], total_laps=total_laps if session == "race" else 0, time_left_s=time_left,
+            game="F1", session_id=self._run(kind, track), session=session, track=TRACKS.get(track, "unknown"),
+            lap=lap[14], total_laps=total_laps if race else 0, time_left_s=time_left,
             lap_fraction=max(0.0, min(1.0, lap[10] / length)) if length else 0.0,
             position=lap[13], cars=sum(1 for l in laps if l[26] >= 2), last_lap_ms=lap[0],
             lap_invalid=bool(lap[18]), fuel=status[5],
@@ -258,10 +302,16 @@ class F1Decoder:
             safety_car={1: "safety car", 2: "virtual safety car"}.get(s[124], ""),
             finished=lap[26] == 3, penalties_s=lap[19], warnings=lap[21],
             damage={n: v for n, v in zip(DAMAGE_PARTS, parts) if v},
-            gap_ahead_s=gap(lap) if ahead is not None else None,
-            gap_behind_s=gap(laps[behind]) if behind is not None else None,
-            car_ahead=self._rival(laps, ahead) if ahead is not None else None,
-            car_behind=self._rival(laps, behind) if behind is not None else None,
+            gap_ahead_s=gap(lap) if race and ahead is not None else None,
+            gap_behind_s=gap(laps[behind]) if race and behind is not None else None,
+            car_ahead=self._rival(laps, ahead) if race and ahead is not None else None,
+            car_behind=self._rival(laps, behind) if race and behind is not None else None,
+            lap_type=_lap_type(session, lap[25]),
+            best_ms=self._trial(0) if kind == 18 else 0 if race else self.bests.get(me, 0),
+            record_ms=self._trial(1) if kind == 18 else 0, rival_ms=self._trial(2) if kind == 18 else 0,
+            fastest_ms=min((ms for ms in self.bests.values() if ms), default=0) if session == "qualifying" else 0,
+            next_ms=self.bests.get(place.get(lap[13] - 1), 0) if session == "qualifying" else 0,
+            last_safe=_last_safe(kind, len(place)),
             weather=WEATHER[weather] if weather < len(WEATHER) else "unknown", rain_in_min=rain,
             track_temp=track_t, air_temp=air_t, ers_percent=round(100 * ers / ERS_MAX_J),
             pit_window=(s[653], s[654]) if s[653] else None, overtake_ready=overtake)
@@ -371,6 +421,8 @@ class ACSource:
         self.prefix = prefix
         self.packet, self.changed = None, 0.0
         self.samples = deque(maxlen=400)
+        self.out = self.cut = False                 # on the way out of the pits, went off the track this lap
+        self.fraction, self.lap_ms = 0.0, 0
 
     def poll(self):
         g = _read_shared(self.prefix + "graphics", ACGraphics)
@@ -387,11 +439,24 @@ class ACSource:
             return None
         session = self.SESSIONS.get(g.session, "other")
         uid = (st.carModel, st.track, g.session)
+        in_pit = bool(g.isInPit or g.isInPitLane)
+        # The game doesn't say these two, so work them out. The lap count can stay the same over the line.
+        if in_pit:
+            self.out = True
+        elif self.fraction - g.normalizedCarPosition > 0.5:
+            self.out = False
+        if g.iCurrentTime < self.lap_ms:            # a new lap, or started over
+            self.cut = False
+        self.cut = self.cut or (p.numberOfTyresOut > 3 and not in_pit)
+        self.fraction, self.lap_ms = g.normalizedCarPosition, g.iCurrentTime
+        lap_type = "out lap" if self.out and not in_pit and session != "race" else ""
         self.samples.append(Point(
             game="Assetto Corsa", uid=uid, t=now, lap=g.completedLaps + 1, fraction=g.normalizedCarPosition,
-            lap_ms=g.iCurrentTime, last_lap_ms=g.iLastTime, note="pit stop" if g.isInPit or g.isInPitLane else "",
+            lap_ms=g.iCurrentTime, last_lap_ms=g.iLastTime, 
+            note="pit stop" if in_pit else "not valid" if self.cut else lap_type,
             track=st.track, length=st.trackSPlineLength, session=session, position=g.position, tyre=g.tyreCompound,
-            speed=p.speedKmh, throttle=p.gas, brake=p.brake, x=g.carCoordinates[0], y=g.carCoordinates[2]))
+            speed=p.speedKmh, throttle=p.gas, brake=p.brake, x=g.carCoordinates[0], y=g.carCoordinates[2],
+            sector=g.currentSectorIndex))
         parts = ("front", "rear", "left side", "right side", "centre")
         return Snapshot(
             game="Assetto Corsa", session_id=uid, session=session,
@@ -402,7 +467,8 @@ class ACSource:
             position=g.position, cars=st.numCars, last_lap_ms=g.iLastTime,
             fuel=p.fuel, fuel_unit="litres", wear=tuple(max(0.0, 100 - w) for w in p.tyreWear),
             tyre_temp=tuple(p.tyreCoreTemperature), tyre=g.tyreCompound,
-            in_pit=bool(g.isInPit or g.isInPitLane), flag=self.FLAGS.get(g.flag, ""),
+            in_pit=in_pit, lap_invalid=self.cut, lap_type=lap_type,
+            best_ms=g.iBestTime if session != "race" and 0 < g.iBestTime < 3_600_000 else 0, flag=self.FLAGS.get(g.flag, ""),
             finished=g.flag == 5, penalties_s=int(g.penaltyTime),
             damage={n: round(d) for n, d in zip(parts, p.carDamage) if d >= 1},
             track_temp=p.roadTemp, air_temp=p.airTemp)

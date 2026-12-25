@@ -60,6 +60,7 @@ main { flex: 1; min-height: 0; display: grid; }
 #driver-list button:hover { color: var(--marker); }
 #login form { display: grid; gap: 14px; }
 #login label:not(.tick) { display: grid; gap: 5px; color: var(--board-soft); }
+#login select { background: var(--board); border: 1px solid rgb(255 255 255 / .3); border-radius: 6px; padding: 10px 12px; color: var(--chalk); }
 #login input:not([type=checkbox]) { background: rgb(255 255 255 / .1); border: 1px solid rgb(255 255 255 / .3); border-radius: 6px; padding: 10px 12px; color: var(--chalk); }
 #login .actions { display: flex; align-items: center; justify-content: space-between; margin-top: 6px; }
 #login .link { color: var(--chalk); }
@@ -76,14 +77,19 @@ main { flex: 1; min-height: 0; display: grid; }
 #flag::first-letter, .cap::first-letter { text-transform: uppercase; }
 #numbers { display: grid; grid-template-columns: auto 1fr; gap: clamp(18px, 3vw, 44px); align-items: center; }
 #position { font-size: clamp(120px, 16.5vw, 200px); line-height: .9; font-weight: 700; font-stretch: 75%; color: var(--marker); font-variant-numeric: tabular-nums; }
+#position.time { font-size: clamp(76px, 9.6vw, 116px); }
+#position.time::after { content: "Best this session"; display: block; margin-top: 14px; font-size: 16px; line-height: 1.3; font-weight: 400; font-stretch: 100%; color: var(--board-soft); }
 #rows { display: grid; gap: 14px; min-width: 0; }
 #rows > div { display: grid; grid-template-columns: 58px auto minmax(0, 1fr); align-items: baseline; gap: 10px; }
 #rows span { color: var(--board-soft); }
 #rows b { font-size: clamp(34px, 3.8vw, 46px); line-height: 1; font-weight: 600; font-stretch: 85%; font-variant-numeric: tabular-nums; }
+#rows.four { gap: 12px; }
+#rows.four b { font-size: clamp(28px, 3.1vw, 38px); }
 #rows i { font-style: normal; color: var(--board-soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #waiting h2 { font-size: 34px; margin-bottom: 10px; }
 #waiting p { max-width: 44ch; color: var(--board-soft); margin-bottom: 8px; }
-#waiting button { margin-top: 12px; }
+#demos { display: flex; align-items: center; gap: 18px; margin-top: 12px; }
+#demos .link { color: var(--chalk); }
 
 #car { display: grid; grid-template-columns: 1fr 1fr; gap: 32px; align-content: start; }
 #tyres { display: grid; grid-template-columns: 1fr 1fr; gap: 16px 20px; margin-top: 12px; }
@@ -201,6 +207,7 @@ dialog::backdrop { background: rgb(8 20 32 / .5); }
     <button class="link" id="new-driver">Add a driver</button>
     <form id="login-form" hidden>
       <label id="name-row">Driver name<input id="login-name" autocomplete="off" maxlength="40"></label>
+      <label id="device-row">I drive with a<select id="login-device"><option value="wheel">Wheel</option><option value="controller">Controller</option><option value="keyboard">Keyboard</option></select></label>
       <label>Password<input id="login-password" type="password" autocomplete="off" maxlength="200"></label>
       <label class="tick"><input type="checkbox" id="login-stay" checked>Stay signed in on this PC</label>
       <p id="login-error" role="alert"></p>
@@ -213,7 +220,7 @@ dialog::backdrop { background: rgb(8 20 32 / .5); }
 <div id="app" hidden>
 <header>
   <nav role="tablist">
-    <button role="tab" id="tab-race" aria-controls="race" aria-selected="true">Race</button>
+    <button role="tab" id="tab-race" aria-controls="race" aria-selected="true">Live</button>
     <button role="tab" id="tab-review" aria-controls="review" aria-selected="false">Review</button>
     <button role="tab" id="tab-setup" aria-controls="setup" aria-selected="false">Driving and setup</button>
   </nav>
@@ -231,15 +238,11 @@ dialog::backdrop { background: rgb(8 20 32 / .5); }
           <h2>Ready when you are</h2>
           <p id="wait-game"></p>
           <p id="wait-udp">In F1, UDP Telemetry has to be on in Telemetry Settings.</p>
-          <button class="key" id="start-demo">Play a demo race</button>
+          <div id="demos"><button class="key" id="start-demo">Play a demo race</button><button class="link" id="start-qualifying">or a demo qualifying</button></div>
         </div>
         <div id="numbers" hidden>
           <div id="position"></div>
-          <div id="rows">
-            <div><span>Lap</span><b id="lap"></b><i id="laps-total"></i></div>
-            <div id="ahead-row"><span>Ahead</span><b id="ahead"></b><i id="ahead-name"></i></div>
-            <div id="behind-row"><span>Behind</span><b id="behind"></b><i id="behind-name"></i></div>
-          </div>
+          <div id="rows"></div>
         </div>
       </div>
       <div id="car" hidden>
@@ -260,7 +263,7 @@ dialog::backdrop { background: rgb(8 20 32 / .5); }
   <section class="view" id="review" role="tabpanel" aria-labelledby="tab-review" hidden>
     <div id="no-review">
       <h2>No laps to look at yet</h2>
-      <p class="muted">Finish a lap in F1 or Assetto Corsa and it shows up here. You can also play a demo race from the Race tab.</p>
+      <p class="muted">Finish a lap in F1 or Assetto Corsa and it shows up here. You can also play a demo from the Live tab.</p>
     </div>
     <div id="review-top">
       <select id="session" aria-label="Session"></select>
@@ -310,6 +313,7 @@ dialog::backdrop { background: rgb(8 20 32 / .5); }
     <section><h3>Game</h3>
       <div class="field"><label for="s-game">Listen to</label><select id="s-game" data-set="game">
         <option value="auto">Whichever game is running</option><option value="f1">F1 24 or F1 25</option><option value="ac">Assetto Corsa</option></select></div>
+      <div class="field"><label for="s-device">I drive with a</label><select id="s-device" data-set="drive_with"></select></div>
       <div class="field"><label for="s-units">Units</label><select id="s-units" data-set="units">
         <option value="metric">km/h and °C</option><option value="imperial">mph and °F</option></select></div>
     </section>
@@ -331,8 +335,8 @@ dialog::backdrop { background: rgb(8 20 32 / .5); }
       <div id="topics"></div>
       <div class="field"><label for="s-coaching">Coaching</label><select id="s-coaching" data-set="coaching" data-number>
         <option value="0">Off</option><option value="1">1 corner a lap</option><option value="2">Up to 2 corners a lap</option><option value="4">Up to 4 corners a lap</option></select></div>
-      <p class="note">Tips on braking, throttle and corner speed, just before the corner. They start after two clean laps.</p>
-      <div class="field"><label for="s-every">Lap times</label><select id="s-every" data-set="lap_report_every" data-number>
+      <p class="note">Tips on braking, throttle and corner speed, just before the corner. They start after two clean laps. In qualifying and time trial you also hear every lap and sector time.</p>
+      <div class="field"><label for="s-every">Lap times in a race</label><select id="s-every" data-set="lap_report_every" data-number>
         <option value="1">Every lap</option><option value="2">Every 2 laps</option><option value="3">Every 3 laps</option><option value="5">Every 5 laps</option><option value="10">Every 10 laps</option></select></div>
     </section>
     <section><h3>Tyre calls</h3>
@@ -382,9 +386,10 @@ function loginList() {
 }
 function loginForm(d) {
   picked = d;
+  if (!d) api.guess_device().then(device => { $("login-device").value = device; });
   $("login-title").textContent = d ? d.name : drivers.length ? "New driver" : "Welcome, driver";
   $("driver-list").hidden = $("new-driver").hidden = true; $("login-form").hidden = false;
-  $("name-row").hidden = !!d; $("login-back").hidden = !drivers.length;
+  $("name-row").hidden = $("device-row").hidden = !!d; $("login-back").hidden = !drivers.length;
   $("login-go").textContent = d ? "Sign in" : "Start driving";
   $("login-name").value = $("login-password").value = $("login-error").textContent = "";
   $(d ? "login-password" : "login-name").focus();
@@ -393,7 +398,7 @@ async function submitLogin(e) {
   e.preventDefault();
   $("login-go").disabled = true;
   const pass = $("login-password").value, stay = $("login-stay").checked;
-  const error = picked ? await api.sign_in(picked.id, pass, stay) : await api.create_driver($("login-name").value, pass, stay);
+  const error = picked ? await api.sign_in(picked.id, pass, stay) : await api.create_driver($("login-name").value, pass, stay, $("login-device").value);
   $("login-go").disabled = false; $("login-error").textContent = error;
   if (error) $(picked || $("login-name").value.trim() ? "login-password" : "login-name").focus();
   else $("login-password").value = "";
@@ -414,12 +419,24 @@ function showRace(s) {
     return;
   }
   put("flag", r.flag);
-  put("position", r.position ? "P" + r.position : "–");
-  put("lap", String(r.lap)); put("laps-total", r.total_laps ? "of " + r.total_laps : r.session);
-  for (const side of ["ahead", "behind"]) {
-    $(side + "-row").hidden = r[side] == null;
-    if (r[side] != null) { put(side, r[side].toFixed(1)); put(side + "-name", r[side + "_name"]); }
+  const trial = r.session === "time trial", quali = r.session === "qualifying", board = [];
+  const plus = d => (d > 0 ? "+" : d < 0 ? "−" : "") + Math.abs(d).toFixed(2);
+  $("position").classList.toggle("time", trial);
+  put("position", trial ? r.best || "–" : r.position ? "P" + r.position : "–");
+  if (trial || quali) {
+    if (quali) board.push(["Best", r.best || "–"]);
+    if (quali && r.off_first > 0) board.push(["To P1", plus(r.off_first)]);
+    board.push(["Delta", r.delta == null ? "–" : plus(r.delta)]);         // this lap against your best, right now
+    if (quali && r.time_left) board.push(["Left", Math.floor(r.time_left / 60) + ":" + String(r.time_left % 60).padStart(2, "0")]);
+    if (trial) board.push(r.record ? ["Record", r.record] : ["Last", r.last || "–"]);
+    if (trial && r.rival) board.push(["Rival", r.rival]);
+  } else {
+    board.push(["Lap", r.lap, r.total_laps ? "of " + r.total_laps : r.session]);
+    if (r.ahead != null) board.push(["Ahead", r.ahead.toFixed(1), r.ahead_name]);
+    if (r.behind != null) board.push(["Behind", r.behind.toFixed(1), r.behind_name]);
   }
+  $("rows").classList.toggle("four", board.length > 3);
+  $("rows").replaceChildren(...board.map(([name, value, note = ""]) => { const row = el("div"); row.append(el("span", name), el("b", value), el("i", note)); return row; }));
   $("tyres").replaceChildren(...["Front left", "Front right", "Rear left", "Rear right"].map((name, i) => {
     const worn = r.wear[i], t = el("div", null, "tyre" + (worn >= r.box ? " box" : worn >= r.warn ? " warn" : ""));
     const bar = el("div", null, "bar"), fill = el("div");
@@ -432,8 +449,8 @@ function showRace(s) {
   }));
   const p = r.plan, rows = [];
   if (r.last) rows.push(["Last lap", r.last]);
-  if (r.best) rows.push(["Best lap", r.best]);
-  rows.push(["Fuel", p.laps_of_fuel != null ? p.laps_of_fuel.toFixed(1) + " laps" : r.fuel + " " + r.fuel_unit]);
+  if (r.best && !trial && !quali) rows.push(["Best lap", r.best]);
+  if (!trial) rows.push(["Fuel", p.laps_of_fuel != null ? p.laps_of_fuel.toFixed(1) + " laps" : r.fuel + " " + r.fuel_unit]);
   if (p.fuel_margin_laps != null) rows.push(["At the finish", (p.fuel_margin_laps >= 0 ? "+" : "−") + Math.abs(p.fuel_margin_laps).toFixed(1) + " laps", p.fuel_margin_laps < 0 ? "bad" : "ok"]);
   if (r.tyre) rows.push(["Tyre", r.tyre + (r.tyre_age ? `, ${r.tyre_age} laps old` : ""), "cap"]);
   rows.push(["Damage", r.damage.length ? r.damage.join(", ") : "None", r.damage.length ? "bad cap" : ""]);
@@ -565,7 +582,7 @@ function drawCorners(r) {
   const groups = [["Where you lost time", s => s.delta >= .02, (a, b) => b.delta - a.delta], ["Where you gained time", s => s.delta <= -.02, (a, b) => a.delta - b.delta]];
   const parts = [], total = r.sections.reduce((t, s) => t + s.delta, 0);
   if (!r.sections.length) {
-    parts.push(el("p", r.best ? "Do one more clean lap and I can compare your corners." : "None of these laps count yet. Laps with a pit stop, a safety car or a track limits warning are left out.", "muted"));
+    parts.push(el("p", r.best ? "Do one more clean lap and I can compare your corners." : "None of these laps count yet. Pit stops, out and in laps, safety cars and laps over the track limits are left out.", "muted"));
   } else {
     const intro = el("div"); intro.append(el("p", `Compared with ${r.against}.` + (r.choice === "race" ? " Times are per lap." : ` ${signed(total)} in total.`) + " Corner numbers are the ones on the map.", "muted"));
     parts.push(intro);
@@ -646,8 +663,8 @@ async function poll() {
       document.documentElement.dataset.look = s.look;
       showRace(s); showRadio(s.radio); showStyle(s.style);
       const r = s.race, where = r ? `${r.game}, ${r.track}` : "";
-      put("link", s.demo ? "Demo race" : s.live ? "Connected to " + where : r ? "Paused, " + where : "No game yet");
-      $("stop-demo").hidden = !s.demo; $("start-demo").hidden = !s.can_demo;
+      put("link", s.demo ? "Demo " + (r ? r.session : "") : s.live ? "Connected to " + where : r ? "Paused, " + where : "No game yet");
+      $("stop-demo").hidden = !s.demo; $("demos").hidden = !s.can_demo;
       $("talk").classList.toggle("on", s.listening);
       talkName = s.talk;
       put("talk", s.listening ? "Listening" : `Hold ${talkName} to talk`);
@@ -672,6 +689,7 @@ function pick(to) {
 /* ---- settings */
 async function fillSettings() {
   const s = await api.settings(), v = s.values, value = path => path.split(".").reduce((o, k) => o[k], v);
+  $("s-device").replaceChildren(...Object.entries(s.devices).map(([id, name]) => option(id, name)));
   $("s-language").replaceChildren(...Object.entries(s.languages).map(([id, name]) => option(id, name)));
   $("s-voice").replaceChildren(...Object.entries(s.voices).map(([id, name]) => option(id, name)));
   for (const [id, list, saved] of [["s-output", s.speakers, v.voice.output], ["s-input", s.microphones, v.voice.input]])
@@ -685,6 +703,7 @@ async function fillSettings() {
     e.onchange = async () => {
       await api.change(e.dataset.set, e.type === "checkbox" ? e.checked : e.type === "range" || "number" in e.dataset ? Number(e.value) : e.value);
       if (e.dataset.set === "language") await fillSettings();
+      if (e.dataset.set === "drive_with") setTimeout(() => put("talk-name", talkName), 500);      // buttons are named after the device
     };
     if (e.type === "range") e.oninput = outputs;
   }
@@ -723,7 +742,7 @@ window.addEventListener("pywebviewready", () => {
   api = window.pywebview.api;
   for (const v of ["race", "review", "setup"]) $("tab-" + v).onclick = () => pick(v);
   $("new-driver").onclick = () => loginForm(null); $("login-back").onclick = loginList; $("login-form").onsubmit = submitLogin;
-  $("start-demo").onclick = () => api.demo(true); $("stop-demo").onclick = () => api.demo(false);
+  $("start-demo").onclick = () => api.demo(true); $("start-qualifying").onclick = () => api.demo(true, "qualifying"); $("stop-demo").onclick = () => api.demo(false);
   $("open-settings").onclick = async () => { await fillSettings(); $("settings").showModal(); $("settings-body").scrollTop = 0; };
   $("close-settings").onclick = () => $("settings").close(); $("sign-out").onclick = () => api.sign_out();
   $("preview").onclick = () => api.preview();
@@ -731,7 +750,7 @@ window.addEventListener("pywebviewready", () => {
   $("update-later").onclick = () => $("update").close(); $("update").oncancel = e => { if ($("update-go").disabled) e.preventDefault(); };
   $("session").onchange = () => { current = $("session").value; choice = "race"; loadReview(); };
   $("learn").onclick = async () => {
-    $("learn").disabled = true; $("learn").blur(); put("talk-name", "Press a key or wheel button");
+    $("learn").disabled = true; $("learn").blur(); put("talk-name", {wheel: "Press a wheel button or key", controller: "Press a controller button or key", keyboard: "Press a key"}[$("s-device").value]);
     put("talk-name", await api.learn_talk_button()); $("learn").disabled = false;
   };
   $("ask-form").onsubmit = e => { e.preventDefault(); api.ask($("ask").value); $("ask").value = ""; };
