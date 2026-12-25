@@ -170,11 +170,25 @@ class EngineerTest(unittest.TestCase):
         r.step(5, lap=8, finished=True, position=4)
         self.assertEqual(r.said("Chequered flag. P4. Good job, Max."), 1)
 
-    def test_reaction_comes_with_the_first_lap(self):
+    def test_reaction_comes_right_away(self):
         r = Race().step(lap=1)
-        self.assertEqual(r.eng.update(replace(snap(lap=1), news=(("start", 0.234),)), r.now), [])
-        r.step(4, lap=2, last_ms=90000).step(4, lap=3, last_ms=84000)
-        self.assertEqual(r.said("Your reaction at the start was 0.23 seconds"), 1)
+        said = [c.text for c in r.eng.update(replace(snap(lap=1), news=(("start", 0.234),)), r.now)]
+        r.everything += said
+        self.assertEqual(said, ["Your reaction at the start was 0.23 seconds."])
+        r.step(4, lap=2, last_ms=90000)
+        self.assertEqual(r.said("reaction"), 0)                                         # not again after the lap
+
+    def test_laps_left_come_at_the_line(self):
+        r, first = Race(), []
+        for lap in range(1, 6):
+            r.step(4, lap=lap, fraction=0.5, total_laps=5, last_ms=83000)
+            if lap < 5:                                 # the new lap number can come just before the car is over the line
+                calls = r.eng.update(snap(lap=lap + 1, fraction=0.999, total_laps=5, last_ms=83000), r.now)
+                first.append([(c.text, c.priority) for c in calls])
+        self.assertEqual(first, [[], [("3 laps to go.", NORMAL)], [("2 laps to go.", NORMAL)], [("Last lap. Bring it home.", URGENT)]])
+        self.assertEqual((r.said("Last lap"), r.said("laps to go"), r.said("That was a 1:23.0")), (0, 0, 4))
+        r.step(4, lap=5, fraction=0.99, total_laps=5, finished=True)
+        self.assertEqual(r.said("Last lap"), 0)
 
     def test_personal_best_in_a_race(self):
         r = Race()
@@ -902,7 +916,7 @@ class LanguageTest(unittest.TestCase):
         Race.everything = []
         for case, test in ((QualifyingTest, "test_a_whole_session"), (QualifyingTest, "test_a_lap_that_does_not_count"),
                            (QualifyingTest, "test_others_go_faster"), (TimeTrialTest, "test_personal_best_rival_and_restarts"),
-                           (EngineerTest, "test_race_news"), (EngineerTest, "test_reaction_comes_with_the_first_lap"),
+                           (EngineerTest, "test_race_news"), (EngineerTest, "test_reaction_comes_right_away"),
                            (EngineerTest, "test_personal_best_in_a_race")):
             getattr(case(), test)()
         texts += Race.everything

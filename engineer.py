@@ -1,7 +1,7 @@
 """Decides what the engineer says without being asked, and works out fuel and tyre strategy."""
 import math
 from collections import deque
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from statistics import median
 
 URGENT, NORMAL, CHAT = 0, 1, 2
@@ -71,7 +71,7 @@ class Engineer:
         self.burn, self.wear_rate = deque(maxlen=5), deque(maxlen=5)
         self.lap_times = deque(maxlen=5)
         self.lap_start, self.lap_clean, self.crossed_at = None, False, -math.inf
-        self.report_at = self.reaction = None
+        self.report_at = None
         self.position_said = snap.position if snap else 0
         self.position_since = None
         self.said = {}
@@ -145,6 +145,7 @@ class Engineer:
         new_lap = snap.lap > p.lap or (snap.session != "race" and over_the_line)
         if new_lap:
             self._lap_done(snap, p, now)
+            calls += self._laps_left(snap, now)
         elif self.report_at is None and snap.record_ms:
             self.record = snap.record_ms            # kept as it was while the lap report is on its way
 
@@ -177,6 +178,22 @@ class Engineer:
         self.lap_start, self.lap_clean = snap, not snap.in_pit
         self.report_at = now + 1.0                  # let the game publish the new lap time and gaps
 
+    def _laps_left(self, snap, now):
+        """Said right at the line, so you know it as the lap starts. The lap time comes after it."""
+        # The place on track can lag behind the lap number for a moment, so count from the line itself.
+        left = self.laps_to_go(replace(snap, lap_fraction=0.0))
+        if left == 1 and self._once("last_lap", now):
+            return [Call("Last lap. Bring it home.", URGENT, topic="laps")]
+        if left in (2, 3, 5, 10) and self._once(f"left{left:.0f}", now):
+            return [Call(f"{left:.0f} laps to go.", topic="laps")]
+        return self._last_chance(snap, now)
+
+    def _last_chance(self, snap, now):
+        if snap.session == "qualifying" and self.best and not snap.in_pit \
+                and 0 < snap.time_left_s < self.best / 1000 and self._once("last_run", now):
+            return [Call("The clock runs out on this lap. Make it count.", URGENT, topic="laps")]
+        return []
+
     def _race_lap(self, snap, now):
         parts, plan = [], self.strategy(snap)
         ms = snap.last_lap_ms
@@ -199,25 +216,17 @@ class Engineer:
         gaps += [f"{snap.gap_behind_s:.1f} to the one behind"] if snap.gap_behind_s else []
         if gaps:
             parts.append(", ".join(gaps))
-        if self.reaction:
-            parts.append(f"Your reaction at the start was {self.reaction:.2f} seconds")
-            self.reaction = None
         calls = [Call(". ".join(parts) + ".", topic="laps")] if parts else []
 
         togo = plan.get("laps_to_go")
         if togo is None:
             return calls
-        left = math.ceil(togo - 0.01)
-        if left == 1 and self._once("last_lap", now):
-            calls.append(Call("Last lap. Bring it home.", topic="laps"))
-        elif left in (3, 5, 10) and self._once(f"left{left}", now):
-            calls.append(Call(f"{left} laps to go.", topic="laps"))
         margin = plan.get("fuel_margin_laps")
         if len(self.burn) < 2:                      # one lap is too little to raise an alarm on
             margin = None
         if margin is not None and margin <= -0.05 and self._once("fuel_short", now, 180):
             calls.append(Call(f"Fuel is short by {count(-margin, 'lap')}. Lift and coast.", URGENT, topic="fuel"))
-        elif margin is not None and margin > 1.5 and left <= 10 and self._once("fuel_rich", now):
+        elif margin is not None and margin > 1.5 and togo <= 10 and self._once("fuel_rich", now):
             calls.append(Call(f"Fuel is good, {count(margin, 'lap')} in hand. You can push.", topic="fuel"))
         tyres = plan.get("laps_until_tyres_worn_out")
         if tyres is not None and len(self.wear_rate) >= 2 and 0 < tyres < togo - 1 and tyres <= 5 \
@@ -256,9 +265,7 @@ class Engineer:
                 self.position_said, self.position_since = snap.position, None
             calls.append(Call(" ".join(filter(None, parts)), topic="laps"))
 
-        if snap.session == "qualifying" and self.best and not snap.in_pit \
-                and 0 < snap.time_left_s < self.best / 1000 and self._once("last_run", now):
-            calls.append(Call("The clock runs out on this lap. Make it count.", topic="laps"))
+        calls += self._last_chance(snap, now)           # this may have been your first real lap time
         if snap.session != "time trial" and self.strategy(snap).get("laps_of_fuel", 99) < 2 \
                 and self._once("fuel_low", now, 180):
             calls.append(Call("Fuel for less than two laps. Come in soon.", URGENT, topic="fuel"))
@@ -321,7 +328,7 @@ class Engineer:
             if kind == "red flag":
                 calls.append(Call("Red flag. Slow down and come back to the pits.", URGENT, topic="flags"))
             elif kind == "start":
-                self.reaction = what[0]             # you're busy now, so it comes with the first lap time
+                calls.append(Call(f"Your reaction at the start was {what[0]:.2f} seconds.", ttl=6, topic="news"))
             elif snap.session == "race" and not snap.finished:
                 name, mine = what[0].title() if what[0].isupper() else what[0], what[1]
                 if kind == "out" and name and not mine:
@@ -367,7 +374,7 @@ class Engineer:
                 self.position_since = None
             elif self.position_since is None or snap.position != p.position:
                 self.position_since = now
-            elif now - self.position_since > (4 if race else 8):
+            elif now - self.position_since > (2 if race else 8):
                 gained = snap.position < self.position_said
                 text = f"Good job, that's P{snap.position}." if gained else f"We've dropped to P{snap.position}."
                 extra = "" if gained else "Head down." if race else drop_zone(snap)
