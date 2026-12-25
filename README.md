@@ -3,7 +3,8 @@
 A race engineer that talks to you while you drive, in F1, Assetto Corsa, RaceRoom, iRacing, Le Mans Ultimate, Forza, Gran Turismo 7
 and more. Windows only.
 
-- **Live:** position, gaps, tyres, fuel and damage. Hold a key or a button on your wheel or controller and ask, like "how's my fuel?"
+- **Live:** position, gaps, tyres, fuel and damage. Hold a key or a button on your wheel or controller and ask, like "weather update",
+  "setup" or "how's my fuel?" If it can't make out what you said, it takes the question that sounds the most like it.
 - **Race, practice, qualifying and time trial:** in qualifying it calls lap and sector times, how far you are off P1, the time
   left and the drop zone. In time trial it compares you with your personal best and your rival. Restart a lap as often as you like.
 - **Coaching:** short tips just before a corner, like "brake 20 metres later" or "get on the throttle earlier". They come from
@@ -15,10 +16,11 @@ and more. Windows only.
   you beat your record.
 - **Overlay:** a small board on top of the game with your position, times and the last message. Press Overlay in the app and drag
   it where you like. It only shows when the game runs windowed or borderless.
-- **Car radar:** a small picture on top of the game with your car and the ones around you. Whoever chases you is green at a safe
-  distance, orange within a second and red when they're right there. Press Radar in the app and drag it where you like.
+- **Car radar:** only the cars, drawn on top of the game without a box around them. You see everyone within a second of you. Whoever
+  chases you is green, then orange, and red when they're right there. Press Radar in the app and drag it where you like.
 - **Spotter:** "car left", "car right", "three wide" and "clear", a warning when a fast car comes up behind you, and who you passed
-  or who passed you. These short calls cut in on whatever your engineer is saying. The names need a game that shares them.
+  or who passed you. These short calls cut in on whatever your engineer is saying.
+  While you're fighting someone you only hear what you need right then; the rest waits until it's calm. The names need a game that shares them.
 - **Online names:** your engineer uses what other players call themselves and says it like a name: `xX_F4stTurtle_Xx` is "Fast
   Turtle". In F1, someone without a name you can say, or who hides it, is called by their car number.
 - **Pit stops (F1):** the game's own pit window, "box, box" on the right lap and again before the pit entry, where you'd come out,
@@ -75,6 +77,19 @@ please open an issue if something looks wrong. Tyre limits outside F1 are estima
 
 Games that don't share live data, like Need for Speed, The Crew and Mario Kart, can't work.
 
+## Xbox and PlayStation
+
+The app itself runs on a Windows PC, because consoles don't allow an app like this next to a game. But F1 and Forza can send their data
+over your network, also from a console:
+
+1. In the app: Settings > Game, tick "I play F1 or Forza on an Xbox or PlayStation". It shows the address of your PC.
+2. In F1: Settings > Telemetry Settings, UDP Telemetry on, UDP IP Address: the address of your PC, UDP Port: 20777. In Forza: Data Out with
+   the same address and port.
+3. If Windows asks, let Race Engineer through the firewall on private networks.
+
+You hear your engineer from the PC, and the talk button is a key or a controller on the PC. The overlay and the radar show on the PC's
+screen, not on your TV. Gran Turismo 7 on a PlayStation works too, see the table. Not tested with a real console yet.
+
 ## Changing tyres by voice (F1)
 
 The engineer can't control the game, but F1 has its own voice commands. Turn them on in the game's settings, then say
@@ -106,7 +121,7 @@ To run without installing, install [Python 3.13](https://www.python.org/download
 
 To release a new version: raise `VERSION` in `updates.py`, run the tests and `build.ps1`, commit and push, then
 
-    gh release create v1.5 dist/RaceEngineerSetup.exe --title "Race Engineer 1.5" --notes "What's new"
+    gh release create v1.6 dist/RaceEngineerSetup.exe --title "Race Engineer 1.6" --notes "What's new"
 
 Every installed app offers that release at its next start. The app checks the download against the SHA-256 that GitHub shows for it.
 

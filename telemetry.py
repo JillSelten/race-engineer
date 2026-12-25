@@ -223,7 +223,7 @@ def _old_kind(fmt, kind):
 
 
 class Gaps:
-    """For games that don't share gaps: how long ago was the car ahead at the spot where you are now?"""
+    """How long ago was the car ahead at the spot where you are now?"""
 
     def __init__(self):
         self.trails, self.now = {}, {}
@@ -232,7 +232,7 @@ class Gaps:
         """places: {car: metres since the start of the race}"""
         for car, at in places.items():
             trail = self.trails.setdefault(car, deque(maxlen=400))
-            if trail and at < trail[-1][0] - 5:     # went back in time
+            if trail and (at < trail[-1][0] - 5 or t < trail[-1][1]):       # went back in time
                 trail.clear()
             if not trail or (t - trail[-1][1] >= 0.2 and at > trail[-1][0]):
                 trail.append((at, t))
@@ -240,10 +240,12 @@ class Gaps:
 
     def between(self, ahead, behind):
         """Seconds, or None if we didn't see it."""
-        trail, (at, t) = self.trails.get(ahead), self.now.get(behind, (0, 0))
-        if not trail or not trail[0][0] <= at <= trail[-1][0]:
+        if ahead not in self.now or behind not in self.now:
             return None
-        metres, times = zip(*trail)
+        (at, t), front = self.now[behind], self.now[ahead]
+        if not self.trails[ahead][0][0] <= at <= front[0] + 10:
+            return None
+        metres, times = zip(*self.trails[ahead], front)
         return max(0.0, t - float(np.interp(at, metres, times)))
 
 
@@ -296,7 +298,10 @@ class F1Decoder:
         self.fmt, self.layout, self.player = fmt, layout, player
         body = data[start:]
         self.packets[packet_id] = self._modern(packet_id, body, t) if fmt < 2024 else body
-        if packet_id == 4:
+        if packet_id == 2:
+            laps = [LAP.unpack_from(self.packets[2], i * LAP.size) for i in range(layout["cars"])]
+            self.gaps.feed(t, {i: l[11] for i, l in enumerate(laps) if l[13] and l[26] == 2 and l[11] > 0})
+        elif packet_id == 4:
             at, length = layout["name"]
             for i in range(layout["cars"]):
                 person = body[1 + i * layout["part"]:]
@@ -328,7 +333,7 @@ class F1Decoder:
                 new[653:656] = p[589:592]           # the pit window
             return bytes(new)
         if packet_id == 2:
-            return self._old_laps(p, t)
+            return self._old_laps(p)
         if packet_id == 7 and fmt == 2020:          # tyre wear and damage were still in here
             self.packets[10] = each(60, lambda c: struct.pack("<4f", *c[25:29]) + bytes(8) + c[36:39] + bytes(3) + c[39:40]
                                     + bytes([0, c[41], c[40]]) + bytes(8))
@@ -341,8 +346,7 @@ class F1Decoder:
             return each(58, lambda c: c[:20] + bytes(2) + c[20:])
         return p
 
-    def _old_laps(self, p, t):
-        """Also works out the gaps, which only the newer games share."""
+    def _old_laps(self, p):
         fmt, laps = self.fmt, []
         for i in range(self.layout["cars"]):
             if fmt == 2020:
@@ -361,13 +365,14 @@ class F1Decoder:
                 c.insert(7, 0)                      # one count of warnings instead of two
             stop = c[17] + 256 * c[18]
             laps.append([last, now, *[0] * 8, dist, total, 0, *c[:14], 0, 0, stop, 0, 0, 0])
-        self.gaps.feed(t, {i: l[11] for i, l in enumerate(laps) if l[13] and l[26] == 2})
-        order = {l[13]: i for i, l in enumerate(laps) if l[13] and l[26] == 2}
-        for place in {laps[self.player][13], laps[self.player][13] + 1}:
-            if place in order and place - 1 in order:
-                gap = self.gaps.between(order[place - 1], order[place])
-                laps[order[place]][6] = min(59999, round(1000 * (gap or 0)))
         return b"".join(LAP.pack(*l) for l in laps)
+
+    def _gap(self, laps, ahead, behind):
+        """Seconds between two cars. The game's own number can be 0.0 for someone far away, right after places change."""
+        if ahead is None or behind is None:
+            return None
+        seen, told = self.gaps.between(ahead, behind), laps[behind][6] / 1000 + laps[behind][7] * 60
+        return seen if seen is not None else told if told >= 0.05 else None
 
     def _event(self, p, t):
         """Race control. Every event is (kind, ...), see Engineer._news."""
@@ -468,7 +473,6 @@ class F1Decoder:
         # Only running cars count, retired ones keep a stale position.
         by_pos = {l[13]: i for i, l in enumerate(laps) if l[13] and l[26] == 2}
         ahead, behind = by_pos.get(lap[13] - 1), by_pos.get(lap[13] + 1)
-        gap = lambda l: (l[6] / 1000 + l[7] * 60) or None
 
         rain = None
         if weather < 3:
@@ -501,8 +505,8 @@ class F1Decoder:
             safety_car={1: "safety car", 2: "virtual safety car"}.get(s[124], ""),
             finished=lap[26] == 3, penalties_s=lap[19], warnings=lap[21],
             damage={n: v for n, v in zip(DAMAGE_PARTS, parts) if v},
-            gap_ahead_s=gap(lap) if race and ahead is not None else None,
-            gap_behind_s=gap(laps[behind]) if race and behind is not None else None,
+            gap_ahead_s=self._gap(laps, ahead, me) if race else None,
+            gap_behind_s=self._gap(laps, me, behind) if race else None,
             car_ahead=self._rival(laps, ahead) if race and ahead is not None else None,
             car_behind=self._rival(laps, behind) if race and behind is not None else None,
             lap_type=_lap_type(session, lap[25]),
@@ -520,13 +524,34 @@ class F1Decoder:
 
 class F1Source:
     def __init__(self, host="127.0.0.1", port=20777):
-        self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-        self.sock.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 1 << 20)
-        self.sock.bind((host, port))
-        self.sock.setblocking(False)
+        self.host, self.sock = host, self._open(host, port)
         self.decoder = F1Decoder()
         self.last_seen = 0.0
         self.guests = []         # other games that can send to this port, see games.py
+
+    @staticmethod
+    def _open(host, port):
+        sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 1 << 20)
+        try:
+            sock.bind((host, port))
+        except OSError:
+            sock.close()
+            raise
+        sock.setblocking(False)
+        return sock
+
+    def listen(self, host):
+        """127.0.0.1 only hears games on this PC, 0.0.0.0 also a console on your network."""
+        if host == self.host:
+            return
+        old, port, self.host = self.host, self.sock.getsockname()[1], host
+        self.sock.close()
+        try:
+            self.sock = self._open(host, port)
+        except OSError:
+            self.sock = self._open(old, port)
+            raise
 
     def poll(self):
         while True:

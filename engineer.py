@@ -8,6 +8,7 @@ from names import driver_name, start
 
 URGENT, NORMAL, CHAT = 0, 1, 2
 TIMED = ("qualifying", "time trial")        # sessions that are all about one lap
+FIGHT = 0.6                                 # seconds between you and someone else
 SLOW_LAP = 1.07                             # this much slower than your best is a cool-down lap or a spin
 TOPICS = {"laps": "Lap and sector times, time left", "position": "Places won and lost", "gaps": "Cars close to you",
           "spotter": "Car left, car right and fast cars behind you",
@@ -22,6 +23,7 @@ class Call:
     priority: int = NORMAL
     ttl: float = 12.0        # seconds before it's too old to be worth saying
     topic: str = ""          # one of TOPICS, or empty for things that are always said
+    brief: bool = False      # short and useful enough to say in the middle of a fight, like everything urgent
 
 
 def tidy(number):
@@ -80,7 +82,9 @@ class Engineer:
         self.box_lap = 0                            # the lap we told you to come in on
         self.position_said = snap.position if snap else 0
         self.position_since = None
-        self.rivals = '', ''                        # the drivers ahead and behind you, before a place changed
+        self.fight_at, self.fighting = -math.inf, False
+        self.reaction = None                        # seconds, at the start
+        self.rivals = None, None                    # the drivers ahead and behind you, before a place changed
         self.said = {}
         self.clock_out = 0                          # the lap you were on when the time ran out
 
@@ -110,7 +114,7 @@ class Engineer:
         return None
 
     def strategy(self, snap):
-        out = {"laps_to_go": self.laps_to_go(snap), "best_lap_ms": self.best}
+        out = {"laps_to_go": self.laps_to_go(snap), "best_lap_ms": self.best, "reaction_s": self.reaction}
         if plan := self.pit_plan(snap):
             out["box_lap"], out["box_latest"] = plan
         if self.burn:
@@ -133,6 +137,15 @@ class Engineer:
         self.said[key] = now
         return True
 
+    def watch_fight(self, snap, tight, now):
+        """In a fight you only want to hear what you need right then. It counts for a few seconds longer, because it goes back and forth."""
+        close = any(gap is not None and gap < FIGHT for gap in (snap.gap_ahead_s, snap.gap_behind_s))
+        if snap.session != "race" or snap.in_pit or snap.finished or snap.safety_car or snap.speed < 40:
+            self.fight_at = -math.inf
+        elif tight or close:
+            self.fight_at = now
+        self.fighting = now - self.fight_at < 5
+
     def update(self, snap, now):
         p, trial = self.prev, snap.session == "time trial"
         # New session, or a flashback / restart took us back in time.
@@ -153,7 +166,7 @@ class Engineer:
             hello = f"Radio check, {self.name}." if self.name else "Radio check."
             named = snap.track and not snap.track.startswith("track ")      # Forza only gives a number
             where = f" {snap.session.capitalize()} at {snap.track}." if named else ""
-            return [Call(f"{hello}{where} I'm with you.", CHAT)]
+            return [Call(f"{hello}{where} I'm with you.", CHAT, brief=True)]
 
         calls = []
         if p.time_left_s > 0 >= snap.time_left_s:
@@ -209,7 +222,7 @@ class Engineer:
         if left == 1 and self._once("last_lap", now):
             return [Call("Last lap. Bring it home.", URGENT, topic="laps")]
         if left in (2, 3, 5, 10) and self._once(f"left{left:.0f}", now):
-            return [Call(f"{left:.0f} laps to go.", topic="laps")]
+            return [Call(f"{left:.0f} laps to go.", topic="laps", brief=True)]
         return self._last_chance(snap, now)
 
     def _box_calls(self, snap, now):
@@ -233,7 +246,7 @@ class Engineer:
             self.box_lap = snap.lap
             calls.append(Call("Last lap of the pit window. Box this lap, box, box.", URGENT, topic="pit"))
         elif snap.lap == ideal - 1 and self._once("window_next", now):
-            calls.append(Call("Pit window opens next lap.", topic="pit"))
+            calls.append(Call("Pit window opens next lap.", topic="pit", brief=True))
         elif snap.lap < ideal - 1 and self._once("window_plan", now):
             late = f", lap {latest} at the latest" if latest > ideal else ""
             calls.append(Call(f"The plan is to box on lap {ideal}{late}.", topic="pit"))
@@ -252,9 +265,9 @@ class Engineer:
             self.position_said, self.position_since = snap.position, None      # places lost in the pits aren't news
             for key in ("window_plan", "window_next", "window_open", "window_last"):
                 self.said.pop(key, None)
-            return [Call(f"You're out in P{snap.position}.{took}", topic="pit")] if snap.position else []
+            return [Call(f"You're out in P{snap.position}.{took}", topic="pit", brief=True)] if snap.position else []
         if snap.pit_open and not p.pit_open:
-            return [Call("The pit window is open.", topic="pit")]
+            return [Call("The pit window is open.", topic="pit", brief=True)]
         if self.box_lap == snap.lap == p.lap and p.lap_fraction < 0.8 <= snap.lap_fraction:
             return [Call("Box, box.", URGENT, 4, "pit")]
         return []
@@ -402,7 +415,8 @@ class Engineer:
             if kind == "red flag":
                 calls.append(Call("Red flag. Slow down and come back to the pits.", URGENT, topic="flags"))
             elif kind == "start":
-                calls.append(Call(f"Your reaction at the start was {what[0]:.2f} seconds.", ttl=6, topic="news"))
+                self.reaction = what[0]
+                calls.append(Call(f"Your reaction at the start was {what[0]:.2f} seconds.", ttl=6, topic="news", brief=True))
             elif snap.session == "race" and not snap.finished:
                 name, mine = start(driver_name(what[0])), what[1]
                 if kind == "out" and name and not mine:
@@ -451,7 +465,7 @@ class Engineer:
                 if self.position_since is None:
                     self.rivals = p.car_ahead, p.car_behind                                # who was around you before
                 self.position_since = now
-            elif now - self.position_since > (2 if race else 8):
+            elif now - self.position_since > (8 if not race else 4 if self.fighting else 2):
                 gained = snap.position < self.position_said
                 text = f"Good job, that's P{snap.position}." if gained else f"We've dropped to P{snap.position}."
                 extra = "" if gained else "Head down." if race else drop_zone(snap)
@@ -459,8 +473,9 @@ class Engineer:
                 before, after = self.rivals[0 if gained else 1], snap.car_behind if gained else snap.car_ahead
                 rival = driver_name(before)
                 if race and rival and after and all(before.get(k) == after.get(k) for k in ("name", "number")):
-                    text = f"You're past {rival}. {text}" if gained else f"{start(rival)} got past you. {text}"
-                calls.append(Call(f"{text} {extra}".strip(), topic="position"))
+                    swap = f"You're past {rival}." if gained else f"{start(rival)} got past you."
+                    text = swap if self.fighting else f"{swap} {text}"
+                calls.append(Call(text if self.fighting else f"{text} {extra}".strip(), topic="position", brief=True))
                 self.position_said, self.position_since = snap.position, None
         if race:
             close = lambda g: g is not None and g < 1.0
@@ -468,7 +483,7 @@ class Engineer:
                     and self._once("defend", now, 90):
                 name = driver_name(snap.car_behind)
                 text = f"{start(name)} is right behind you." if name else "Car behind is within a second."
-                calls.append(Call(f"{text} {snap.gap_behind_s:.1f}.", NORMAL, 5, "gaps"))
+                calls.append(Call(f"{text} {max(0.1, snap.gap_behind_s):.1f}.", NORMAL, 5, "gaps"))
             if snap.overtake_ready and not p.overtake_ready and self._once("overtake", now, 90):
                 calls.append(Call("Overtake available.", NORMAL, 4, "gaps"))
         return calls

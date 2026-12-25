@@ -8,10 +8,11 @@ from dataclasses import asdict
 import anthropic
 
 from engineer import TIMED, count, difference, drop_zone, lap_time, off_the_front, tidy
-from language import ENGLISH_NAMES, GAME_PHRASES, keywords, plain, translate
+from language import ENGLISH_NAMES, GAME_PHRASES, command, keywords, plain, translate
 from names import driver_name, start
 from style import summary
 
+SAY_AGAIN = "Say again? I can do fuel, tyres, gaps, pit stops, damage, weather, position, laps, corners and setup."
 SYSTEM = """You are a race engineer on the radio to a driver who is driving right now in a racing sim.
 Your answer is read aloud, so reply in one or two short spoken sentences, with no lists, symbols or markdown.
 Lead with the answer, and make a clear call when asked for a decision.
@@ -54,6 +55,13 @@ class Brain:
         """Use Claude if this driver wants it. The first question shows whether we're signed in."""
         self.client = anthropic.Anthropic(timeout=self.cfg["timeout_s"], max_retries=1) \
             if self.config["claude"] else None
+
+    def knows(self, question, snap, strategy, style):
+        """Is there an answer to this? If not, it was probably heard wrong."""
+        lang = self.config["language"]
+        if snap is None or command(question, lang) not in (None, "chat") or (self.client and len(question.split()) > 3):
+            return True
+        return bool(tyre_request(question, snap, lang)) or local_answer(keywords(question, lang), snap, strategy, style) != SAY_AGAIN
 
     def answer(self, question, snap, strategy, style):
         """The answer in the driver's language."""
@@ -220,4 +228,8 @@ def local_answer(question, snap, plan, style):
             return f"Lap {snap.lap}."
         left = math.ceil(togo - 0.01)                   # counts the lap you're on, like the calls at the line
         return f"{left} laps to go." if left > 1 else "Last lap."
-    return "Say again? I can do fuel, tyres, gaps, pit stops, damage, weather, position, laps, corners and setup."
+    if has("start"):
+        return f"Your reaction at the start was {plan['reaction_s']:.2f} seconds." if "reaction_s" in plan else "I didn't see your start."
+    if has("radio"):
+        return "Loud and clear."
+    return SAY_AGAIN

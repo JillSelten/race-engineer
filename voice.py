@@ -1,15 +1,17 @@
 """Radio: speaks with a natural neural voice (Kokoro), listens with Whisper. Both run on this PC."""
 import ctypes
 import itertools
+import math
 import queue
 import re
 import threading
 import time
+from collections import deque
 from pathlib import Path
 
 import numpy as np
 
-from language import spoken
+from language import QUESTIONS, command, spoken
 from updates import fetch
 
 RATE = 16000
@@ -237,6 +239,13 @@ class Ears:
         self.language = language
         self.model = WhisperModel(models["en" if language == "en" else "other"], device="cpu", compute_type="int8",
                                   cpu_threads=4)
+        from faster_whisper.tokenizer import Tokenizer
+        words = Tokenizer(self.model.hf_tokenizer, self.model.model.is_multilingual, task="transcribe", language=language)
+        self.questions, self.start = QUESTIONS[language], list(words.sot_sequence)
+        self.ids = [words.encode(" " + q) for q in self.questions]
+        # What it would answer to a bit of noise. Without this the shortest and most common words always win.
+        noise = np.random.default_rng(1).normal(0, 0.02, 5 * RATE).astype("float32")
+        self.usual = (self._fit(noise[:RATE]) + self._fit(noise[RATE:3 * RATE])) / 2
 
     def transcribe(self, audio):
         segments, _ = self.model.transcribe(audio, language=self.language, beam_size=1, vad_filter=True,
@@ -244,16 +253,74 @@ class Ears:
         return " ".join(s.text.strip() for s in segments).strip()
 
 
-def record_while(pressed, microphone="", max_seconds=15):
-    import sounddevice as sd
-    chunks = []
-    with sd.InputStream(samplerate=RATE, channels=1, dtype="float32", device=_device(microphone, "input"),
-                        callback=lambda data, *_: chunks.append(data.copy())):
-        end = time.monotonic() + max_seconds
-        while pressed() and time.monotonic() < end:
-            time.sleep(0.02)
-        time.sleep(0.15)                            # catch the last syllable
-    return np.concatenate(chunks)[:, 0] if chunks else np.zeros(0, "float32")
+    def _fit(self, audio):
+        """How likely is each of the known questions, as what is said here?"""
+        from ctranslate2 import StorageView
+        from faster_whisper.audio import pad_or_trim
+        sound, most = self.model.feature_extractor(audio), self.model.feature_extractor.nb_max_frames
+        frames = min(sound.shape[-1], most) // 2
+        heard, out = np.array(self.model.encode(pad_or_trim(sound, most)))[:, :frames + 200], []
+        for i in range(0, len(self.ids), 8):            # it crashes with all of them at once
+            some = self.ids[i:i + 8]
+            many = StorageView.from_array(np.ascontiguousarray(np.repeat(heard, len(some), 0)))
+            out += [sum(math.log(max(p, 1e-9)) for p in fit.text_token_probs) for fit in self.model.model.align(many, self.start, some, frames)]
+        return np.array(out)
+
+    def guess(self, audio):
+        """The known question that sounds the most like this, or an empty text if none of them does."""
+        fit = self._fit(audio) - 0.7 * self.usual
+        enough = [2 if command(q, self.language) == "quiet" else -5 for q in self.questions]        # don't go quiet by mistake
+        best = int(np.where(fit > enough, fit, -np.inf).argmax())
+        return self.questions[best] if fit[best] > enough[best] else ""
+
+
+class Microphone:
+    """Opening one can take a third of a second, and by then the first word is gone. So while you drive it stays open,
+    but only the last moment is remembered until you hold the talk button."""
+    BEFORE = 0.4
+
+    def __init__(self):
+        self.stream = self.name = None
+        self.heard, self.keep, self.next_try = deque(), False, 0.0
+
+    def _open(self, name):
+        import sounddevice as sd
+        self.heard.clear()
+        self.name = name
+        self.stream = sd.InputStream(samplerate=RATE, channels=1, dtype="float32", device=_device(name, "input"), callback=self._hear)
+        self.stream.start()
+
+    def _hear(self, data, *_):
+        self.heard.append(data[:, 0].copy())
+        while not self.keep and sum(map(len, self.heard)) - len(self.heard[0]) > self.BEFORE * RATE:
+            self.heard.popleft()
+
+    def close(self):
+        stream, self.stream = self.stream, None
+        if stream:
+            stream.close()
+
+    def ready(self, name, wanted):
+        """Open it if it should be, close it if it shouldn't. Call this often."""
+        if self.stream and (not wanted or name != self.name or not self.stream.active):
+            self.close()
+        if wanted and not self.stream and time.monotonic() > self.next_try:
+            self.next_try = time.monotonic() + 10
+            self._open(name)
+
+    def record(self, pressed, name="", max_seconds=15):
+        self.keep = True
+        try:
+            if not self.stream or name != self.name or not self.stream.active:
+                self.close()
+                self._open(name)
+            end = time.monotonic() + max_seconds
+            while pressed() and time.monotonic() < end:
+                time.sleep(0.02)
+            time.sleep(0.15)                            # catch the last syllable
+            return np.concatenate(list(self.heard)) if self.heard else np.zeros(0, "float32")
+        finally:
+            self.keep = False
 
 
 # ---------------------------------------------------------------- push-to-talk

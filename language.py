@@ -112,7 +112,6 @@ Clear right.|Derecha libre.|Libre à droite.|Libero a destra.|Direita livre.
 Fast car behind.|Coche rápido detrás.|Voiture rapide derrière.|Auto veloce dietro.|Carro rápido atrás.
 Fast car behind, on your left.|Coche rápido detrás, por la izquierda.|Voiture rapide derrière, à gauche.|Auto veloce dietro, a sinistra.|Carro rápido atrás, pela esquerda.
 Fast car behind, on your right.|Coche rápido detrás, por la derecha.|Voiture rapide derrière, à droite.|Auto veloce dietro, a destra.|Carro rápido atrás, pela direita.
-Still there.|Sigue ahí.|Toujours là.|È ancora lì.|Ainda está aí.
 Car behind is within a second.|El de detrás está a menos de un segundo.|La voiture derrière est à moins d'une seconde.|Quello dietro è a meno di un secondo.|O carro de trás está a menos de um segundo.
 Overtake available.|Puedes adelantar.|Dépassement disponible.|Sorpasso disponibile.|Ultrapassagem disponível.
 I've got a setup idea for you.|Tengo una idea para los reglajes.|J'ai une idée de réglage pour toi.|Ho un'idea per l'assetto.|Tenho uma ideia de acerto para você.
@@ -137,6 +136,8 @@ Get out on track and I'll pick you up.|Sal a pista y te sigo.|Va en piste et je 
 I can't change tyres in {0}.|No puedo cambiar neumáticos en {0}.|Je ne peux pas changer les pneus dans {0}.|Non posso cambiare le gomme in {0}.|Não posso trocar pneus no {0}.
 Pick them in the pit menu when you stop.|Elígelos en el menú de boxes al parar.|Choisis-les dans le menu des stands à l'arrêt.|Sceglile nel menu dei box quando ti fermi.|Escolha no menu dos boxes quando parar.
 Copy.|Recibido.|Reçu.|Ricevuto.|Copiado.
+Loud and clear.|Alto y claro.|Cinq sur cinq.|Forte e chiaro.|Alto e claro.
+I didn't see your start.|No vi tu salida.|Je n'ai pas vu ton départ.|Non ho visto la tua partenza.|Não vi sua largada.
 That one's for the game, so check the pit menu shows it.|Eso es para el juego, mira que salga en el menú de boxes.|Ça, c'est pour le jeu, vérifie le menu des stands.|Quello è per il gioco, controlla il menu dei box.|Esse é para o jogo, confira no menu dos boxes.
 I can't set that myself.|Yo no puedo cambiarlo.|Je ne peux pas le faire moi-même.|Non posso farlo io.|Eu não consigo mudar isso.
 Tell the game: {0}.|Dile al juego: {0}.|Dis au jeu : {0}.|Di' al gioco: {0}.|Diga ao jogo: {0}.
@@ -329,6 +330,7 @@ HEARD = {
            "position": r"posicion|puesto", "record": r"mejor vuelta|record", "rival": r"rival|pole", "laps": r"vueltas?", "last": r"ultima", "time": r"tiempo",
            "left": r"quedan?|faltan?", "change": r"cambia\w*|pon|ponme|quiero|dame|monta",
            "soft": r"bland[oa]s?|suaves?", "medium": r"medi[oa]s?", "hard": r"dur[oa]s?", "inter": r"intermedi[oa]s?",
+           "start": r"salida", "radio": r"radio",
            "should": r"debo|deberia|cuando|cuales|que|cual|como|si|no|estan?"},
     "fr": {"setup": r"setup|reglages?", "understeer": r"sous ?vir\w*", "oversteer": r"sur ?vir\w*",
            "faster": r"vite|rapide|ameliorer|progresser|style", "corner": r"perds?|perdu|gagne\w*|virages?|frein\w*|accelera\w*",
@@ -338,6 +340,7 @@ HEARD = {
            "last": r"dernier", "time": r"temps", "left": r"reste\w*",
            "change": r"change\w*|mets|mettre|monte|veux|donne\w*|passe", "soft": r"tendres?", "medium": r"mediums?",
            "hard": r"dure?s?", "inter": r"inter\w*",
+           "start": r"depart", "radio": r"radio",
            "should": r"dois|devrais|quand|quels?|quelles?|comment|pourquoi|si|pas|est|sont"},
     "it": {"setup": r"setup|assetto", "understeer": r"sottosterz\w*", "oversteer": r"sovrasterz\w*",
            "faster": r"veloc[ei]|migliorare|stile", "corner": r"perdo|perdendo|guadagn\w*|curv[ae]|fren\w+|accelera\w*",
@@ -347,6 +350,7 @@ HEARD = {
            "last": r"ultimo", "time": r"tempo", "left": r"mancano|restano|rimangono",
            "change": r"cambia\w*|mett[ie]\w*|monta\w*|voglio|passa", "soft": r"morbid\w+", "medium": r"medi[ae]",
            "hard": r"dur[ae]", "inter": r"intermedi[ae]?",
+           "start": r"partenza", "radio": r"radio",
            "should": r"devo|dovrei|quando|quali|quale|come|perche|se|non|sono"},
     "pt": {"setup": r"setup|acerto|ajustes?|configuracao", "understeer": r"subester\w*", "oversteer": r"sobre ?ester\w*",
            "faster": r"rapido|melhorar|estilo", "corner": r"perco|perdendo|perder|ganh\w*|curvas?|fre[ia]\w*|acelera\w*",
@@ -355,27 +359,65 @@ HEARD = {
            "wet": r"chuva|chover|chovendo|molhado", "position": r"posicao", "record": r"melhor volta|recorde", "rival": r"rival|pole", "laps": r"voltas?", "last": r"ultima",
            "time": r"tempo", "left": r"faltam?|restam?|restantes", "change": r"troca\w*|muda\w*|coloca\w*|quero|poe",
            "soft": r"maci[oa]s?|leves?", "medium": r"medios?", "hard": r"duros?", "inter": r"intermediarios?",
+           "start": r"largada", "radio": r"radio",
            "should": r"devo|deveria|quando|quais|qual|como|se|nao|estao"},
 }
 
 
-# Short orders for the engineer himself, without accents. Only when that's all you say.
+# Short orders for the engineer himself, without accents. Only when that's all you say. "Shut up" isn't one: it sounds like "setup".
 COMMANDS = {
-    "en": {"repeat": r"say (?:that |it )?again|repeat(?: that| it)?|what did you say", "quiet": r"(?:be |stay |keep )?quiet|stop talking|shut up|silence|leave me alone",
+    "en": {"repeat": r"say (?:that |it )?again|repeat(?: that| it)?|what did you say", "quiet": r"(?:be |stay |keep )?quiet|stop talking|silence|leave me alone",
+           "chat": r"yes|yeah|yep|no|nope|ok(?:ay)?|thanks?(?: you)?(?: mate)?|copy(?: that)?|good job|nice(?: one)?|hello|hi|hey",
            "talk": r"(?:you can )?(?:talk|speak)(?: to me)?(?: again)?|keep me posted"},
     "es": {"repeat": r"repite(?:lo|melo)?|repetir|otra vez|que has dicho|que dijiste", "quiet": r"silencio|callate|calla|dejame en paz",
+           "chat": r"si|no|vale|ok|gracias|recibido|hola|bien",
            "talk": r"(?:ya )?puedes hablar|hablame|habla(?: conmigo)?"},
     "fr": {"repeat": r"repete|repetez|encore une fois|qu ?est ce que tu as dit|tu as dit quoi", "quiet": r"silence|tais toi|chut|laisse moi tranquille",
+           "chat": r"oui|non|d accord|ok|merci|recu|bonjour|salut",
            "talk": r"tu peux parler|parle(?: moi)?"},
     "it": {"repeat": r"ripeti(?:lo)?|puoi ripetere|cosa hai detto|ancora una volta", "quiet": r"silenzio|zitto|stai zitto|lasciami in pace",
+           "chat": r"si|no|va bene|ok|grazie|ricevuto|ciao",
            "talk": r"puoi parlare|parla(?:mi)?"},
     "pt": {"repeat": r"repete|repita|pode repetir|de novo|o que voce disse", "quiet": r"silencio|quieto|fica quieto|cala a boca|me deixa em paz",
+           "chat": r"sim|nao|ta bom|ok|obrigad[oa]|copiado|oi",
            "talk": r"pode falar|fala(?: comigo)?"},
 }
 
 
+# What drivers ask. When the free text makes no sense, the one that sounds the most like it is used. See Ears.guess.
+QUESTIONS = {
+    "en": ("Weather.", "Weather update.", "What's the weather?", "Setup.", "Set up.", "My setup.", "Radio check.", "How was my start?",
+           "Fuel.", "How's my fuel?", "Tyres.", "Tires.", "How are my tyres?", "How are my tires?", "Gaps.", "What's the gap?", "Who's behind me?",
+           "Who's ahead?", "Pit stop.", "Should I box?", "Pit window.", "Box.", "Damage.", "Do I have damage?", "Corners.",
+           "Where am I losing time?", "Laps left.", "How many laps left?", "Position.", "What position am I in?", "Last lap time.",
+           "What's my best lap?", "Be quiet.", "Say that again.", "Repeat.", "Talk to me.", "Change tyres to soft.",
+           "Change tyres to medium.", "Change tyres to hard."),
+    "es": ("El clima.", "¿Cómo está el clima?", "¿Va a llover?", "Reglajes.", "Setup.", "Prueba de radio.", "¿Cómo fue mi salida?",
+           "Combustible.", "¿Cómo voy de combustible?", "Neumáticos.", "¿Cómo están mis neumáticos?", "¿Cuál es la distancia?",
+           "¿Quién va detrás?", "¿Quién va delante?", "¿Cuándo entro a boxes?", "Parada en boxes.", "Daños.", "¿Tengo daños?", "Curvas.",
+           "¿Dónde pierdo tiempo?", "¿Cuántas vueltas quedan?", "Mi posición.", "Última vuelta.", "¿Cuál es mi mejor vuelta?", "Silencio.",
+           "Repite.", "Háblame.", "Cambia a neumáticos blandos.", "Cambia a neumáticos medios.", "Cambia a neumáticos duros."),
+    "fr": ("La météo.", "Quelle est la météo ?", "Est-ce qu'il va pleuvoir ?", "Réglages.", "Setup.", "Test radio.",
+           "Comment était mon départ ?", "Carburant.", "Combien de carburant ?", "Les pneus.", "Comment sont mes pneus ?", "Quel est l'écart ?",
+           "Qui est derrière ?", "Qui est devant ?", "Quand est-ce que je m'arrête ?", "Arrêt aux stands.", "Dégâts.",
+           "Est-ce que j'ai des dégâts ?", "Les virages.", "Où est-ce que je perds du temps ?", "Combien de tours il reste ?", "Ma position.",
+           "Mon dernier tour.", "Mon meilleur tour ?", "Silence.", "Répète.", "Parle-moi.", "Mets les pneus tendres.", "Mets les pneus médiums.",
+           "Mets les pneus durs."),
+    "it": ("Il meteo.", "Com'è il meteo?", "Pioverà?", "Assetto.", "Setup.", "Prova radio.", "Com'è andata la partenza?", "Carburante.",
+           "Quanto carburante ho?", "Le gomme.", "Come sono le gomme?", "Qual è il distacco?", "Chi c'è dietro?", "Chi c'è davanti?",
+           "Quando mi fermo ai box?", "Pit stop.", "Danni.", "Ho dei danni?", "Le curve.", "Dove perdo tempo?", "Quanti giri mancano?",
+           "La mia posizione.", "Ultimo giro.", "Il mio miglior giro?", "Silenzio.", "Ripeti.", "Parlami.", "Metti le gomme morbide.",
+           "Metti le gomme medie.", "Metti le gomme dure."),
+    "pt": ("O clima.", "Como está o clima?", "Vai chover?", "Acerto.", "Setup.", "Teste de rádio.", "Como foi minha largada?", "Combustível.",
+           "Quanto combustível eu tenho?", "Os pneus.", "Como estão meus pneus?", "Qual é a distância?", "Quem está atrás?",
+           "Quem está na frente?", "Quando eu paro no box?", "Parada no box.", "Danos.", "Eu tenho danos?", "As curvas.",
+           "Onde eu perco tempo?", "Quantas voltas faltam?", "Minha posição.", "Última volta.", "Qual é minha melhor volta?", "Silêncio.",
+           "Repete.", "Fala comigo.", "Troca para pneus macios.", "Troca para pneus médios.", "Troca para pneus duros."),
+}
+
+
 def command(question, lang):
-    """repeat, quiet or talk, if that's what the driver asked for."""
+    """repeat, quiet, talk or chat, if that's all the driver said."""
     said = re.sub(r"^(?:ok(?:ay)?|hey|please) | (?:please|por favor|s il te plait|per favore|now)$", "", plain(question))
     return next((name for name, heard in COMMANDS[lang].items() if re.fullmatch(heard, said)), None)
 
@@ -437,7 +479,7 @@ def plain(text):
 def keywords(question, lang):
     """The question as English keywords, for the built-in answers."""
     if lang == "en":
-        return question
+        return re.sub(r"\bset[ -]up\b", "setup", question, flags=re.IGNORECASE)
     said = plain(question)
     return " ".join(word for word, heard in HEARD[lang].items() if re.search(rf"\b(?:{heard})\b", said))
 

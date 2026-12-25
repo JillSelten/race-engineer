@@ -387,6 +387,8 @@ dialog::backdrop { background: rgb(8 20 32 / .5); }
       <p class="note" id="game-note"></p>
       <button class="link" id="all-games">What each game needs</button>
       <dl id="game-list" hidden></dl>
+      <label class="tick" style="margin-top:12px"><input type="checkbox" data-set="console" id="s-console">I play F1 or Forza on an Xbox or PlayStation</label>
+      <p class="note" id="console-note"></p>
       <div class="field"><label for="s-device">I drive with a</label><select id="s-device" data-set="drive_with"></select></div>
       <div class="field"><label for="s-units">Units</label><select id="s-units" data-set="units">
         <option value="metric">km/h and °C</option><option value="imperial">mph and °F</option></select></div>
@@ -394,7 +396,7 @@ dialog::backdrop { background: rgb(8 20 32 / .5); }
       <label class="tick"><input type="checkbox" data-set="radar">Show a car radar on top of the game</label>
       <div class="field"><label for="s-radar">Radar size</label><select id="s-radar" data-set="radar_size">
         <option value="small">Small</option><option value="normal">Normal</option><option value="large">Large</option></select></div>
-      <p class="note">The car behind you is green at a safe distance, orange within a second and red when it's right there. Cars in front are grey.</p>
+      <p class="note">You only see cars within a second of you. The one behind you is green, then orange, and red when it's right there. Cars in front are grey.</p>
       <p class="note">Drag the board and the radar where you want them. If you can't see them in the game, set the game to windowed or borderless.</p>
     </section>
     <section><h3>Voice</h3>
@@ -409,8 +411,11 @@ dialog::backdrop { background: rgb(8 20 32 / .5); }
     <section><h3>Talking to your engineer</h3>
       <div class="field"><span>Talk button</span><b id="talk-name"></b><button class="plain" id="learn">Change</button></div>
       <div class="field"><label for="s-input">Microphone</label><select id="s-input" data-set="voice.input"></select></div>
+      <label class="tick" style="margin-top:12px"><input type="checkbox" data-set="voice.ready">Keep the microphone ready while I drive</label>
+      <p class="note">Then the start of your question isn't cut off. Only the last half second is remembered, until you hold the button. Turn this off if your wireless headset sounds worse with it.</p>
       <label class="tick" style="margin-top:12px"><input type="checkbox" data-set="claude">Let Claude answer my questions</label>
       <p class="note" id="claude-note"></p>
+      <p class="note">Short questions work best, like "weather update", "setup", "how's my fuel" or "who's behind me".</p>
       <p class="note">Say "say that again" to repeat the last message, "be quiet" for only the important calls, and "talk to me" to hear everything.</p>
     </section>
     <section><h3>What your engineer tells you</h3>
@@ -907,12 +912,14 @@ async function fillSettings() {
     if (e.type === "checkbox") e.checked = now; else e.value = String(now);
     e.onchange = async () => {
       await api.change(e.dataset.set, e.type === "checkbox" ? e.checked : e.type === "range" || "number" in e.dataset ? Number(e.value) : e.value);
-      if (e.dataset.set === "language") await fillSettings();
+      if (e.dataset.set === "language" || e.dataset.set === "console") await fillSettings();
       if (e.dataset.set === "drive_with") setTimeout(() => put("talk-name", talkName), 500);      // buttons are named after the device
     };
     if (e.type === "range") e.oninput = outputs;
   }
   put("talk-name", talkName); put("who", driver || ""); put("version", s.version);
+  $("console-note").hidden = !v.console;
+  put("console-note", `Keep Race Engineer open on this PC, on the same network as your console. In F1, open Telemetry Settings and set UDP Telemetry to On, UDP IP Address to ${s.address || "the address of this PC"} and UDP Port to ${s.port}. In Forza, turn on Data Out with the same address and port. If Windows asks, let Race Engineer through on private networks. Your voice and the talk button work on this PC, and the board and radar show on its screen.`);
   put("language-note", v.language === "en" ? "The language changes what your engineer says and understands. The menus stay in English."
     : "Your engineer now speaks and understands this language. The menus stay in English. The first time, it downloads about 150 MB to understand you.");
   put("claude-note", !v.claude ? "Off. You get simple built-in answers." : s.claude_ready ? "Works when this PC is signed in to the Claude API. Until then you get simple built-in answers."
@@ -952,7 +959,10 @@ window.addEventListener("pywebviewready", () => {
   $("open-settings").onclick = async () => { await fillSettings(); $("settings").showModal(); $("settings-body").scrollTop = 0; };
   $("close-settings").onclick = () => $("settings").close(); $("sign-out").onclick = () => api.sign_out();
   $("preview").onclick = () => api.preview(); $("save-picture").onclick = savePicture;
-  for (const board of ["overlay", "radar"]) $(board).onclick = () => api.change(board, $(board).getAttribute("aria-pressed") !== "true");
+  for (const board of ["overlay", "radar"]) $(board).onclick = () => {
+  const on = $(board).getAttribute("aria-pressed") !== "true";
+  $(board).setAttribute("aria-pressed", on); api.change(board, on);
+};
   $("find-update").onclick = () => findUpdate(false); $("update-go").onclick = installUpdate;
   $("update-later").onclick = () => $("update").close(); $("update").oncancel = e => { if ($("update-go").disabled) e.preventDefault(); };
   $("session").onchange = () => { current = $("session").value; choice = "race"; loadReview(); };

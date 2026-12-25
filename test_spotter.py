@@ -222,7 +222,9 @@ class SpotterTest(unittest.TestCase):
 
     def test_still_there_and_no_flicker(self):
         track = Track().drive(20).drive(8, lambda t: {"A": (4.7 + 0.3 * math.sin(9 * t), 3)})       # right on the edge
-        self.assertEqual(track.said, ["Car right.", "Still there."])
+        self.assertEqual(track.said, ["Car right."])
+        track = Track().drive(20).drive(12, lambda t: {"A": (5.5 * math.sin(6 * t), 3)})            # a fight going back and forth
+        self.assertEqual(track.said, ["Car right."])
         track = Track().drive(20).drive(0.1, lambda t: {"A": (0, 3)}).drive(2)                      # one odd number from the game
         self.assertEqual(track.said, [])
 
@@ -253,15 +255,19 @@ class SpotterTest(unittest.TestCase):
         self.assertEqual(track.said, [])
 
     def test_colours(self):
-        """Green at a safe distance, orange within a second, red when they're here. At 60 m/s."""
+        """Only within a second: first green, then orange, and red when they're here. At 60 m/s."""
         track = Track().drive(20)
-        for ahead, right, colour in ((-150, 0, "safe"), (-70, 0, "safe"), (-45, 0, "close"), (-25, 0, "close"), (-12, 0, "here"), (0, 3, "here"), (10, 0, "front")):
-            track.drive(0.5, lambda t: {"A": (ahead, right)})
-            self.assertEqual(track.colours, {"A": colour}, ahead)
+        for ahead, right, colour in ((-150, 0, ""), (-66, 0, ""), (-54, 0, "safe"), (-40, 0, "safe"), (-30, 0, "close"), (-20, 0, "close"),
+                                     (-12, 0, "here"), (0, 3, "here"), (10, 0, "front"), (30, 0, "")):
+            track.drive(1.0, lambda t: {"A": (ahead, right)})
+            self.assertEqual(track.colours, {"A": colour} if colour else {}, ahead)
+            self.assertEqual(track.spotter.tight, colour in ("close", "here"), ahead)
         track.drive(0.5, lambda t: {"A": (60, 0), "B": (-400, 0)})
         self.assertEqual(track.colours, {})
-        track.drive(0.5, lambda t: {"A": (-150, 0), "B": (-90, 0)})
-        self.assertEqual({c[0]: c[4] for c in track.spotter.cars}, {"A": "", "B": "1.5"})          # seconds only for the first one behind you
+        slow = Track(lambda t: 8.0).drive(20).drive(0.5, lambda t: {"A": (-11, 0)})                  # close in metres, but more than a second
+        self.assertEqual(slow.colours, {})
+        track.drive(0.5, lambda t: {"A": (-54, 0), "B": (-42, 0)})
+        self.assertEqual({c[0]: c[4] for c in track.spotter.cars}, {"A": "", "B": "0.7"})          # seconds only for the first one behind you
         self.assertTrue(all(-20.4 < c[2] < 14.4 for c in track.spotter.cars))                       # inside the picture
         self.assertEqual(track.drive(0.2, lambda t: {"A": (-10, 0)}, in_pit=True).spotter.cars, [])
 

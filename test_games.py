@@ -7,6 +7,7 @@ import re
 import os
 import socket
 import struct
+import time
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
@@ -20,8 +21,8 @@ from engineer import Engineer
 from language import ORDER, translate
 from main import App
 from review import Recorder
-from sim import at_time, make_lap
-from telemetry import FORMATS, F1Decoder, Snapshot
+from sim import at_time, make_lap, packets
+from telemetry import FORMATS, F1Decoder, F1Source, Snapshot
 
 CFG = json.loads(Path(__file__).with_name("config.json").read_text(encoding="utf-8"))
 LAPS = [make_lap(m) for m in ({1: (20, 40, 40)}, {4: (10, 20, 0)}, {}, {6: (8, 0, 30)}, {2: (6, 0, 0)})]
@@ -708,6 +709,21 @@ def old_packets(fmt, uid=9, t=0.0, lap=2, fraction=0.5, last_ms=81234, now_ms=40
     if len(out[2]) < sizes[2]:                              # who you race against in time trial, at the end from F1 22 on
         out[2] = out[2].ljust(sizes[2], b"\0")
     return out
+
+
+class ConsoleTest(unittest.TestCase):
+    def test_hears_the_network_only_when_asked(self):
+        f1 = F1Source(port=0)
+        self.addCleanup(lambda: f1.sock.close())
+        port = f1.sock.getsockname()[1]
+        for host in ("127.0.0.1", "0.0.0.0", "127.0.0.1"):
+            f1.listen(host)
+            self.assertEqual(f1.sock.getsockname(), (host, port))
+            with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as console:
+                for p in packets(uid=5):
+                    console.sendto(p, ("127.0.0.1", port))
+            time.sleep(0.05)
+            self.assertEqual(f1.poll().position, 5)
 
 
 class OldF1Test(unittest.TestCase):

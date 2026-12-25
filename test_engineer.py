@@ -9,9 +9,11 @@ import os
 import re
 import struct
 import tempfile
+import time
 import unittest
 from dataclasses import replace
 from pathlib import Path
+from types import SimpleNamespace
 from unittest import mock
 
 import numpy as np
@@ -20,18 +22,18 @@ import main
 import settings
 import updates
 from accounts import Accounts
-from brain import local_answer, tyre_request
+from brain import Brain, local_answer, tyre_request
 from coach import Coach, advice
 from engineer import NORMAL, URGENT, Engineer, count, lap_time
-from language import COMMANDS, GAME_PHRASES, HEARD, ORDER, command, keywords, spoken, translate
-from main import PREVIEW, Api
+from language import COMMANDS, GAME_PHRASES, HEARD, ORDER, QUESTIONS, command, keywords, spoken, translate
+from main import PREVIEW, Api, App
 from records import Records
 from review import Recorder, brief, review
 from sim import CAR_SETUP, at_time, driving, grid_order, make_lap, packets
 from spotter import SHOUTS
 from style import LOCK_TIP, SPIN_TIP, Style, summary
 from telemetry import ACGraphics, ACPhysics, ACSource, ACStatic, F1Decoder, Point
-from voice import DEVICES, binding_name, guess_device, learn_binding, radio_tone, voices_for
+from voice import DEVICES, Microphone, binding_name, guess_device, learn_binding, radio_tone, voices_for
 
 CFG = json.loads(Path(__file__).with_name("config.json").read_text(encoding="utf-8"))
 
@@ -76,6 +78,30 @@ class F1Test(unittest.TestCase):
                 self.assertEqual(s.damage, {"front left wing": 20})
                 self.assertEqual((s.car_ahead["position"], s.car_ahead["name"]), (4, "DRIVER4"))
                 self.assertEqual(s.lap_fraction, 0.5)
+
+    def test_gaps_are_measured(self):
+        """The game can say 0.0 for someone ten seconds away, right after places change."""
+        for told in (0, 300):
+            d, e, heard = F1Decoder(), Engineer(CFG), []
+            for i in range(0, 300, 5):                      # 50 m/s, 40 metres to the car ahead and 500 to the one behind
+                for p in packets(t=i / 10, lap=3, fraction=0.2 + i * 0.001, gap_ahead_ms=told, gap_behind_ms=told, apart=(40, 500)):
+                    d.feed(p)
+                s = d.snapshot()
+                self.assertNotEqual(s.gap_behind_s, 0)
+                e.watch_fight(s, False, i / 10)
+                heard += [c.text for c in e.update(s, i / 10)] if i > 105 else []
+            self.assertAlmostEqual(s.gap_ahead_s, 0.8, delta=0.02)
+            self.assertAlmostEqual(s.gap_behind_s, 10, delta=0.02)
+            self.assertFalse(e.fighting)
+            self.assertEqual([h for h in heard if "right behind" in h], [])
+        for i in range(300, 330, 5):                        # they catch up, and you have to go back a bit
+            for p in packets(t=i / 10, lap=3, fraction=0.2 + i * 0.001, apart=(40, 5)):
+                d.feed(p)
+        self.assertAlmostEqual(d.snapshot().gap_behind_s, 0.1, delta=0.02)
+        for i in range(200, 230, 5):
+            for p in packets(t=i / 10, lap=3, fraction=0.2 + i * 0.001, apart=(40, 100)):
+                d.feed(p)
+        self.assertAlmostEqual(d.snapshot().gap_behind_s, 2.0, delta=0.05)
 
     def test_bad_packets_are_refused(self):
         d = F1Decoder()
@@ -174,6 +200,52 @@ class EngineerTest(unittest.TestCase):
         self.assertEqual(news(("red flag",)), ["Red flag. Slow down and come back to the pits."])
         r.step(5, lap=8, finished=True, position=4)
         self.assertEqual(r.said("Chequered flag. P4. Good job, Max."), 1)
+
+    def fight(self, seconds, tight, r=None, **kw):
+        """What you hear with somebody close to you, or not."""
+        r = r or Race()
+        app = SimpleNamespace(engineer=r.eng, cfg=CFG, quiet=False, later=getattr(r, "later", {}),
+                              speaker=SimpleNamespace(say=lambda text, *_: r.heard.append(text)))
+        r.heard = []
+        for _ in range(seconds):
+            r.now += 1
+            s = snap(**{"lap": 3, **kw})
+            r.eng.watch_fight(s, tight, r.now)
+            for c in r.eng.update(s, r.now):
+                App.call(app, c.text, c.priority, c.ttl, c.topic, c.brief)
+            App.after_fight(app, time.monotonic())
+        r.later = app.later
+        return r
+
+    def test_quiet_in_a_fight(self):
+        calm = self.fight(3, False, lap=3, wear=20)
+        busy = self.fight(3, True, lap=3, wear=20)
+        self.assertEqual(calm.heard, busy.heard)                                        # the radio check is always said
+        for r, tight in ((calm, False), (busy, True)):
+            self.fight(4, tight, r, lap=4, last_ms=81000, wear=55, total_laps=20)
+        self.assertEqual([h for h in calm.heard if "1:21.0" in h or "getting worn" in h], calm.heard)
+        self.assertEqual((len(calm.heard), busy.heard), (2, []))                        # no lap time, and the tyres can wait
+        self.fight(2, True, busy, lap=5, last_ms=81000, wear=55, safety_car=0, total_laps=6)
+        self.assertEqual(busy.heard, ["2 laps to go."])                                 # short and useful
+        self.fight(1, True, busy, lap=5, last_ms=81000, wear=80, total_laps=6)
+        self.assertEqual(busy.heard, ["Tyres are finished. Box this lap, box, box."])   # can't wait
+        self.fight(4, False, busy, lap=5, fraction=0.3, last_ms=81000, wear=80, total_laps=6)
+        self.assertEqual(busy.heard, [])                                                # still busy for a few seconds after it
+        self.fight(3, False, busy, lap=5, fraction=0.3, last_ms=81000, wear=80, total_laps=6)
+        self.assertEqual(len(busy.heard), 1)
+        self.assertIn("Tyres are getting worn", busy.heard[0])                          # what was held back
+        for kw in ({"gap_ahead_ms": 500}, {"gap_behind_ms": 400}):
+            self.assertTrue(self.fight(2, False, **kw).eng.fighting)
+        for kw in ({"gap_behind_ms": 400, "finished": True}, {"gap_behind_ms": 400, "safety_car": 1}, {"gap_behind_ms": 400, "speed": 0},
+                   {"gap_behind_ms": 400, "session": 5}, {"gap_behind_ms": 900}):
+            self.assertFalse(self.fight(2, False, **kw).eng.fighting, kw)
+
+    def test_overtakes_are_short_in_a_fight(self):
+        names = ["ANN", "BO", "CEES", "ME", "DE VRIES"] + ["X"] * 17
+        for tight, said in ((False, "You're past De Vries. Good job, that's P4."), (True, "You're past De Vries.")):
+            r = self.fight(4, tight, position=5, names=names)
+            self.fight(7, tight, r, position=4, names=names)
+            self.assertEqual([h for h in r.heard if "past" in h or "P4" in h], [said])
 
     def test_reaction_comes_right_away(self):
         r = Race().step(lap=1)
@@ -825,12 +897,82 @@ class RadioTest(unittest.TestCase):
                            "pt": ("O que você disse?", "Fica quieto", "Pode falar")}.items():
             self.assertEqual([command(s, lang) for s in said], ["repeat", "quiet", "talk"], lang)
             self.assertEqual(set(COMMANDS[lang]), set(COMMANDS["en"]))
+        self.assertIsNone(command("Shut up.", "en"))                                    # sounds too much like setup
+        self.assertEqual([command(s, "en") for s in ("No.", "Thank you.", "Okay")], ["chat"] * 3)
         for question in ("How's my fuel?", "Can I talk about the setup again", "Is it quiet behind me?", ""):
             self.assertIsNone(command(question, "en"))
 
+    def test_every_known_question_has_an_answer(self):
+        style = {"tips": [], "changes": [], "review": "", "verdict": "", "laps": 1, "needed": 3}
+        for lang, questions in QUESTIONS.items():
+            brain = Brain({**CFG, "language": lang, "claude": False})
+            for q in questions:
+                self.assertTrue(brain.knows(q, snap(), {}, style), (lang, q))
+            for q in ("Better of date.", "Shut up.", "No.", "Hires."):
+                self.assertFalse(brain.knows(q, snap(), {}, style), (lang, q))
+            self.assertEqual({command(q, lang) for q in questions}, {None, "repeat", "quiet", "talk"}, lang)
+        self.assertEqual(set(QUESTIONS), {"en", *ORDER})
+        r = Race()
+        r.eng.update(replace(snap(), news=(("start", 0.234),)), 1)
+        r.eng.update(replace(snap(), news=(("start", 0.234),)), 2)
+        self.assertEqual(local_answer("How was my start?", snap(), r.eng.strategy(snap()), style), "Your reaction at the start was 0.23 seconds.")
+        self.assertEqual(local_answer("How was my start?", snap(), {}, style), "I didn't see your start.")
+        self.assertEqual(local_answer("Radio check.", snap(), {}, style), "Loud and clear.")
+
+    def test_misheard_questions_are_guessed(self):
+        app = App.__new__(App)
+        app.brain, app.snap, app.plan, app.brief, app.report = Brain({**CFG, "claude": False}), snap(), {}, "", {"tips": [], "changes": [], "verdict": "", "laps": 1, "needed": 3}
+        ears = mock.Mock()
+        with contextlib.redirect_stdout(io.StringIO()):
+            for heard, guess, said in (("Better update.", "Weather update.", "Weather update."), ("Shut up.", "Set up.", "Set up."), ("Nice car.", "", "Nice car."),
+                                       ("How's my fuel?", "Box.", "How's my fuel?"), ("", "Box.", "")):
+                ears.transcribe.return_value, ears.guess.return_value = heard, guess
+                self.assertEqual(app.understand(ears, None), said)
+
+    def test_the_microphone_remembers_the_start(self):
+        made = []
+
+        class Stream:
+            def __init__(self, callback, **_):
+                self.callback, self.active = callback, False
+                made.append(self)
+
+            def start(self):
+                self.active = True
+
+            def close(self):
+                self.active = False
+
+            def hear(self, value, seconds=0.1):
+                self.callback(np.full((int(16000 * seconds), 1), value, "float32"), 0, None, None)
+        with mock.patch("sounddevice.InputStream", Stream), mock.patch("voice._device", return_value=None):
+            m = Microphone()
+            m.ready("", False)
+            self.assertEqual(made, [])                                                  # not open when you aren't driving
+            m.ready("", True)
+            for i in range(50):
+                made[0].hear(i)
+            self.assertLessEqual(sum(map(len, m.heard)), 16000 * 0.51)                  # nothing older is kept
+            left = iter([True, True, False])
+
+            def pressed():
+                made[-1].hear(99)
+                return next(left)
+            audio = m.record(pressed)
+            self.assertEqual((audio[0], audio[-1], len(made)), (45, 99, 1))
+            m.ready("", True)
+            made[0].active = False                                                      # unplugged
+            m.next_try = 0
+            m.ready("", True)
+            self.assertEqual(len(made), 2)
+            m.ready("", False)
+            self.assertEqual((m.stream, made[1].active), (None, False))
+            left = iter([True, False])
+            self.assertEqual(set(m.record(pressed)), {99})                              # opens by itself when it has to
+
     def test_quiet_keeps_the_important_calls(self):
         app = main.App.__new__(main.App)
-        app.cfg, app.speaker, app.quiet = CFG, mock.Mock(), False
+        app.cfg, app.speaker, app.quiet, app.engineer, app.later = CFG, mock.Mock(), False, SimpleNamespace(fighting=False), {}
         said = lambda: [c.args[0] for c in app.speaker.say.call_args_list]
         self.assertIn("important", app.obey("quiet"))
         app.call("P4.", NORMAL, 5)
@@ -1015,6 +1157,7 @@ class LanguageTest(unittest.TestCase):
         texts += [f"You {what} for 1.2 seconds a lap. {tip}" for what, tips in (("lock the fronts", LOCK_TIP), ("spin the rears", SPIN_TIP))
                   for tip in tips.values()]
         texts += ["Your personal best here is 1:20.1.", "I haven't said anything yet.", "Okay, I'll only tell you the important things.", "Okay, I'm back."]
+        texts += ["Copy.", "Loud and clear.", "I didn't see your start."]
         texts += ["Qualifying at Monza.", "Time trial at Monza.", "Your review is ready."]
         texts += CoachTest().drive([{}, {1: (0, 30, 0), 4: (10, 30, 20), 6: (0, 0, 30)}, {}, {}])[1]
         texts += ["Corner after this one, brake 15 m earlier and get on the throttle earlier.",

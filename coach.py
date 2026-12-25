@@ -70,12 +70,12 @@ class Coach:
         self.coached = [c for c in self.coached if c["lap"] > last]
         return f"That's better. You found {found:.1f} seconds where I coached you." if found >= 0.1 else ""
 
-    def feed(self, p):
-        """Take one Point. Returns a tip when it's the moment to say it."""
+    def feed(self, p, busy=False):
+        """Take one Point. Returns a tip when it's the moment to say it, and you're not too busy to listen."""
         if p.uid != self.uid:
             self.uid, self.plan, self.coached = p.uid, [], []
             self.clock = self.last = self.delta = None
-        if not self.plan or p.note in ("pit stop", "safety car", "out lap", "in lap"):
+        if busy or not self.plan or p.note in ("pit stop", "safety car", "out lap", "in lap"):
             return ""
         lap, now = self.clock[-1], float(np.interp(p.fraction, GRID, self.clock))
         until = lambda moment: (moment - now) % lap

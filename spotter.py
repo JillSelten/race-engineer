@@ -7,12 +7,11 @@ import numpy as np
 BESIDE = "Car left.", "Car right.", "Three wide, you're in the middle."
 CLEAR = "Clear.", "Clear left.", "Clear right."
 FAST = "Fast car behind.", "Fast car behind, on your left.", "Fast car behind, on your right."
-STILL = "Still there."
-SHOUTS = (*BESIDE, *CLEAR, *FAST, STILL)        # everything it can say, so the voice can have it ready
+SHOUTS = (*BESIDE, *CLEAR, *FAST)               # everything it can say, so the voice can have it ready
 
-OVERLAP, CLEAR_OF = 4.8, 6.3                    # metres between the middles: beside you from here, past you from there
+OVERLAP, CLEAR_OF = 4.8, 7.0                    # metres between the middles: beside you from here, past you from there
 NARROW, WIDE = 1.2, 7.0                         # how far to the side counts as beside you
-HERE, CLOSE, FAR = 0.3, 1.0, 5.0                # seconds behind you: red, orange, green, and further than that isn't shown
+HERE, CLOSE, FAR = 0.3, 0.6, 1.0                # seconds behind you: red, orange, green, and further than that isn't shown
 NEARBY, FRONT, SIDE = 12, 17, 12                # metres the radar shows as they are: behind, in front and beside you
 
 
@@ -24,7 +23,7 @@ class Spotter:
         self.clock = self.began = None
         self.seen = {-1: deque(maxlen=2), 1: deque(maxlen=2)}       # was someone there, the last two times? per side
         self.last = {-1: -math.inf, 1: -math.inf}                   # when someone was last there
-        self.told, self.told_at = (False, False), 0.0               # what the driver knows: car left, car right
+        self.told = False, False                                    # what the driver knows: car left, car right
         self.trail = deque()                                        # (time, x, y) where you drove in the last seconds
         self.gaps = {}                                              # car -> [(time, seconds behind you)]
         self.warned = {}                                            # car -> when we last warned for it
@@ -56,15 +55,11 @@ class Spotter:
             self.seen[side].append(seen)
             if seen:
                 self.last[side] = now
-            # Twice in a row before saying it, and gone for half a second before calling it clear.
-            there.append(now - self.last[side] < 0.5 if known else len(self.seen[side]) == 2 and all(self.seen[side]))
+            # Twice in a row before saying it, and gone for a moment before calling it clear. A fight goes back and forth.
+            there.append(now - self.last[side] < 0.8 if known else len(self.seen[side]) == 2 and all(self.seen[side]))
         before, self.told = self.told, tuple(there)
         if self.told == before:
-            if any(there) and now - self.told_at > 6:
-                self.told_at = now
-                return STILL
             return ""
-        self.told_at = now
         left, right = there
         if left and right:
             return BESIDE[2]
@@ -120,20 +115,26 @@ class Spotter:
                 return FAST[0 if abs(aside) < 1.5 else 1 if aside < 0 else 2]
         return ""
 
+    @property
+    def tight(self):
+        """Someone is next to you or about to be."""
+        return any(self.told) or any(colour in ("here", "close") for _, _, _, colour, _ in self.cars)
+
     def _picture(self, snap, chasers):
         """[(car, metres right, metres ahead, colour, seconds behind)] for the radar. Only the first one behind you gets its seconds."""
         out, first = [], min(chasers, key=lambda who: chasers[who][0], default=None)
         for car in snap.near:
             beside = NARROW < abs(car.right) < WIDE and abs(car.ahead) < OVERLAP
-            gap, aside, _ = chasers.get(car.who, (None, 0, None))
+            guess = abs(car.ahead) / max(10.0, snap.speed / 3.6)        # for in front, or if you haven't driven far enough to know
+            gap, aside, _ = chasers.get(car.who, (guess, 0, None))
+            if gap >= FAR and not beside:
+                continue
             if -NEARBY < car.ahead < FRONT and abs(car.right) < SIDE:
                 right, ahead = car.right, car.ahead
-            elif gap is not None and gap < FAR:             # squeezed, so you see them coming from far away
+            elif car.who in chasers:                        # squeezed, because a second can be ninety metres
                 right, ahead = aside, -NEARBY - 5 * math.log10(max(1.0, math.hypot(car.right, car.ahead) / NEARBY))
             else:
                 continue
-            if gap is None:                                 # you haven't driven far enough to know
-                gap = -car.ahead / max(10.0, snap.speed / 3.6)
             colour = "here" if beside else "front" if car.ahead > 0 else "here" if gap < HERE else "close" if gap < CLOSE else "safe"
             out.append((str(car.who), round(right, 2), round(ahead, 2), colour, f"{gap:.1f}" if car.who == first and not beside else ""))
         return out

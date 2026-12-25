@@ -5,6 +5,7 @@ import ctypes
 import json
 import os
 import re
+import socket
 import sys
 import threading
 import time
@@ -21,17 +22,18 @@ from engineer import NORMAL, TIMED, TOPICS, URGENT, Engineer, lap_time
 from games import GAMES, sources
 from language import ENGLISH_NAMES, LANGUAGES, command, translate
 from names import shown_name
+from radar import Radar
 from records import Records
 from review import Recorder, brief, review, title
 from spotter import SHOUTS, Spotter
 from style import Style
 from telemetry import ACSource, DriveSample, F1Source
-from voice import (DEVICES, RADIO, RATE, VOICES, Ears, Speaker, binding_down, binding_name, guess_device,
-                   learn_binding, record_while, sound_devices, voices_for)
+from voice import (DEVICES, RADIO, RATE, VOICES, Ears, Microphone, Speaker, binding_down, binding_name, guess_device,
+                   learn_binding, sound_devices, voices_for)
 
 HERE = Path(__file__).parent
 OVERLAY = (430, 142)        # size of the small board on top of the game
-BOARDS = "overlay", "radar"  # what can be on top of the game: the small board and the car radar
+AFTER_FIGHT = "fuel", "tyres", "weather", "damage", "pit"       # what's still worth hearing once a fight is over
 PREVIEW = "Radio check. Box this lap for softs, you're doing a great job."
 
 
@@ -67,6 +69,7 @@ class App:
         self.brief, self.review_version = brief(None), 0
         self.snap, self.plan, self.live = None, {}, False
         self.setup_told = self.finished_at = None
+        self.later = {}                              # topic -> (when, what), held back during a fight
         self.engineer.reset(None)
         self.spotter.reset()
         self.brain.history.clear()
@@ -74,8 +77,10 @@ class App:
             self.radio.clear()
 
     def start(self):
-        for loop in (self.telemetry_loop, self.listen_loop):
-            threading.Thread(target=loop, daemon=True).start()
+        threading.Thread(target=self.telemetry_loop, daemon=True).start()
+        threading.stack_size(64 * 2 ** 20)               # understanding you takes more than the usual megabyte
+        threading.Thread(target=self.listen_loop, daemon=True).start()
+        threading.stack_size(0)
 
     def log(self, who, text):
         with self.radio_lock:
@@ -130,33 +135,40 @@ class App:
         if name not in self.boards:
             return
         board, shown = self.boards[name], bool(self.driver and self.cfg[name])
+        if name == "radar":
+            board.show(self.cfg["radar_at"], settings.RADAR[self.cfg["radar_size"]]) if shown else board.hide()
+            return
         if shown:
             import webview
             at = self.cfg[name + "_at"]
             seen = at and any(s.x <= at[0] + 40 < s.x + s.width and s.y <= at[1] + 20 < s.y + s.height for s in webview.screens)
             if not seen:                             # the first time, or that screen isn't connected any more
                 screen = webview.screens[0]
-                at = (screen.x + (screen.width - OVERLAY[0]) // 2, screen.y + 16) if name == "overlay" else \
-                     (screen.x + screen.width - settings.RADAR["large"][0] - 40, screen.y + screen.height // 3)
-            if name == "radar":
-                board.resize(*settings.RADAR[self.cfg["radar_size"]])
+                at = screen.x + (screen.width - OVERLAY[0]) // 2, screen.y + 16
             board.move(*at)
         from System import Action
         window = board.native
 
         def switch():
             handle, user32 = window.Handle.ToInt32(), ctypes.windll.user32
-            if name == "radar":
-                window.Opacity = 0.85                # so you can still see the track behind it
             # Out of the taskbar and Alt+Tab, and a click on it doesn't take the focus either.
             user32.SetWindowLongW(handle, -20, user32.GetWindowLongW(handle, -20) | 0x80 | 0x8000000)
-            user32.ShowWindow(handle, 4 if shown else 0)       # 4 shows it without taking the focus away from the game
+            # A window that's on top takes the focus when it appears, so it's only put on top after that. Showing it behind
+            # the back of the window library doesn't work: the page inside then stays empty and can't be dragged.
+            window.TopMost = False
+            window.Visible = shown
+            window.TopMost = True
         window.Invoke(Action(switch))
 
     def board_at(self, name, x, y):
         before = self.cfg[name + "_at"] or (-9999, -9999)
         if name in self.boards and self.driver and self.cfg[name] and max(abs(x - before[0]), abs(y - before[1])) > 2:
             self.cfg[name + "_at"], self.board_moved = [int(x), int(y)], time.monotonic()
+
+    def radar_picture(self):
+        snap = self.snap
+        live = bool(self.live and snap)
+        return {"live": live, "blind": live and "radar" in snap.missing, "cars": self.spotter.cars if live else []}
 
     # ---- questions
 
@@ -179,7 +191,18 @@ class App:
             if driver == self.driver:
                 self.speaker.say(answer, URGENT, ttl=30)
 
+    def understand(self, ears, audio):
+        """What you said, or if that makes no sense, the known question it sounds like."""
+        text = ears.transcribe(audio)
+        if not text or self.brain.knows(text, self.snap, self.plan, {**self.report, "review": self.brief}):
+            return text
+        guess = ears.guess(audio)
+        print(f"[ears] {text!r} makes no sense, so probably {guess!r}" if guess else f"[ears] {text!r} makes no sense")
+        return guess or text
+
     def obey(self, order):
+        if order == "chat":
+            return translate("Copy.", self.cfg["language"])
         if order == "repeat":
             with self.radio_lock:
                 said = [m["text"] for m in self.radio if m["who"] == "engineer"]
@@ -194,6 +217,7 @@ class App:
 
     def listen_loop(self):
         ears = tried = None
+        microphone = Microphone()
         while True:
             language = self.cfg["language"]
             if language != tried:
@@ -207,14 +231,18 @@ class App:
                     traceback.print_exc()
                     self.ears_status = f"Talking is off, but you can type. {e}"
             if not ears or not self.talk_pressed():
+                try:
+                    microphone.ready(self.cfg["voice"]["input"], bool(ears and self.driver and self.live and self.cfg["voice"]["ready"]))
+                except Exception as e:
+                    print(f"[microphone] {e}")       # you hear about it when you press the button
                 time.sleep(0.02)
                 continue
             self.speaker.hold.set()
             self.listening, text = True, ""
             try:
-                audio = record_while(self.talk_pressed, self.cfg["voice"]["input"])
+                audio = microphone.record(self.talk_pressed, self.cfg["voice"]["input"])
                 self.listening = False
-                text = ears.transcribe(audio) if len(audio) > RATE * 0.4 else ""
+                text = self.understand(ears, audio) if len(audio) > RATE * 0.4 else ""
                 self.ears_status = ""
             except Exception as e:
                 traceback.print_exc()
@@ -243,6 +271,7 @@ class App:
         game = "f1" if self.demo_stop else self.cfg["game"]
         snap, points = None, []
         if self.f1:
+            self.f1.listen("0.0.0.0" if self.cfg["console"] and self.driver else self.cfg["f1_udp"]["host"])
             snap = self.f1.poll()                    # always read, so old packets don't pile up
             points = list(self.f1.decoder.samples)
             self.f1.decoder.samples.clear()
@@ -270,6 +299,8 @@ class App:
         shout = self.spotter.update(snap) if snap else self.spotter.reset()
         if shout and self.cfg["topics"]["spotter"]:      # also when your engineer has to be quiet
             self.speaker.shout(translate(shout, self.cfg["language"]))
+        if snap:
+            self.engineer.watch_fight(snap, self.spotter.tight, time.monotonic())
         for p in points:
             if self.recorder.feed(p):
                 if self.recorder is self.my_recorder and self.recorder.session["track"]:     # no name, no record
@@ -277,7 +308,7 @@ class App:
                 self.review_version += 1
                 self.brief = self._brief()
                 self.call(self.coach.lap_done(self.recorder.session, self.cfg["coaching"]), NORMAL, 12)
-            self.call(self.coach.feed(p), NORMAL, 4)
+            self.call(self.coach.feed(p, self.engineer.fighting), NORMAL, 4)
             if p.session in TIMED:
                 self.call(self.coach.split(p), NORMAL, 4, "laps")
             if isinstance(p, DriveSample):
@@ -287,7 +318,8 @@ class App:
             if not self.demo_stop and snap.track:    # F1 only shares your record in time trial, the other games never do
                 snap.record_ms = snap.record_ms or self.records.best(snap.game, snap.track, snap.car)
             for call in self.engineer.update(snap, now):
-                self.call(call.text, call.priority, call.ttl, call.topic)
+                self.call(call.text, call.priority, call.ttl, call.topic, call.brief)
+            self.after_fight(now)
             self.snap, self.plan = snap, self.engineer.strategy(snap)
             self.announce_review(snap, now)
 
@@ -297,9 +329,21 @@ class App:
     def _brief(self):
         return brief(self.recorder.session, mph=self.cfg["units"] == "imperial")
 
-    def call(self, text, priority, ttl, topic=""):
-        if text and (not topic or self.cfg["topics"][topic]) and (priority == URGENT or not self.quiet):
-            self.speaker.say(translate(text, self.cfg["language"]), priority, ttl)
+    def call(self, text, priority, ttl, topic="", brief=False):
+        if not text or (topic and not self.cfg["topics"][topic]) or (priority != URGENT and self.quiet):
+            return
+        if self.engineer.fighting and not brief and (priority != URGENT or topic == "fuel"):
+            if topic in AFTER_FIGHT:
+                self.later[topic] = time.monotonic(), text
+            return
+        self.speaker.say(translate(text, self.cfg["language"]), priority, ttl)
+
+    def after_fight(self, now):
+        """Say what was held back, once it's calm or if the fight takes too long."""
+        if self.later and (not self.engineer.fighting or now - min(when for when, _ in self.later.values()) > 45):
+            for _, text in self.later.values():
+                self.speaker.say(translate(text, self.cfg["language"]), NORMAL, 20)
+            self.later = {}
 
     def learn_style(self, sample):
         before = self.style.prev
@@ -365,10 +409,21 @@ class App:
         return None
 
 
+def my_address():
+    """What this PC is called on the network at home, for a console to send to. Nothing is sent to find out."""
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+        try:
+            s.connect(("192.0.2.1", 9))
+            return s.getsockname()[0]
+        except OSError:
+            return ""
+
+
 class Api:
     """What the window can call. Names starting with _ are not exposed to it."""
 
     def __init__(self, app, problem=""):
+        self._saving = threading.Lock()
         self._app, self._problem = app, problem
         self._window = self._update = self._updating = None
 
@@ -456,11 +511,6 @@ class Api:
                 "start": {"auto": "your game", "f1": "F1"}.get(game, GAMES[game][0]),
                 "how": "F1 and a few other games need a setting turned on first. You can find it under Settings, Game." if game == "auto" else GAMES[game][1]}
 
-    def radar(self):
-        app, s = self._app, self._app.snap
-        live = bool(app.live and s)
-        return {"live": live, "blind": live and "radar" in s.missing, "cars": app.spotter.cars if live else []}
-
     def ask(self, text):
         if self._app.driver and text.strip():
             threading.Thread(target=self._app.ask, args=(text.strip()[:500],), daemon=True).start()
@@ -514,7 +564,8 @@ class Api:
         values = settings.personal(self._app.cfg)
         return {"values": values, "games": GAMES, "devices": DEVICES, "radio": RADIO, "languages": LANGUAGES, "topics": TOPICS, "speakers": speakers,
                 "voices": {v: VOICES[v] for v in voices_for(values["language"])}, "microphones": microphones,
-                "claude_ready": self._app.brain.client is not None, "version": updates.VERSION}
+                "claude_ready": self._app.brain.client is not None, "version": updates.VERSION,
+                "address": my_address(), "port": self._app.cfg["f1_udp"]["port"]}
 
     def change(self, name, value):
         try:
@@ -534,8 +585,9 @@ class Api:
         self._save()
 
     def _save(self):
-        if self._app.driver:
-            self._app.accounts.save_settings(self._app.driver, settings.personal(self._app.cfg))
+        with self._saving:                           # two changes at once would write the same file
+            if self._app.driver:
+                self._app.accounts.save_settings(self._app.driver, settings.personal(self._app.cfg))
 
     def learn_talk_button(self):
         self._app.learning = True
@@ -585,37 +637,35 @@ def pictures():
 
 
 def open_windows(app, api, title="Race Engineer"):
-    """The app itself, the overlay, which is the same page with only the board showing, and the radar."""
+    """The app itself, the overlay, which is the same page with only the board showing, and the radar, which draws itself."""
     import webview
     page = (HERE / "ui.html").read_text(encoding="utf-8")
     window = api._window = webview.create_window(title, html=page, js_api=api, width=1240, height=860, min_size=(900, 660))
-    pages = page.replace("<html ", "<html data-overlay ", 1), (HERE / "radar.html").read_text(encoding="utf-8")
-    boards = []
-    for name, html, size, colour in zip(BOARDS, pages, (OVERLAY, settings.RADAR["normal"]), ("#174a76", "#101b26")):
-        board = webview.create_window(f"{title} {name}", html=html, js_api=api, width=size[0], height=size[1],
-                                      min_size=OVERLAY if name == "overlay" else (100, 100), resizable=False, hidden=True, frameless=True,
-                                      on_top=True, focus=False, background_color=colour)
+    overlay = webview.create_window(f"{title} overlay", html=page.replace("<html ", "<html data-overlay ", 1), js_api=api,
+                                    width=OVERLAY[0], height=OVERLAY[1], min_size=OVERLAY, resizable=False, hidden=True, frameless=True,
+                                    on_top=True, focus=False, background_color="#174a76")
+    radar = Radar(f"{title} radar", app.radar_picture, lambda x, y: app.board_at("radar", x, y))
 
-        def ready(name=name, board=board):
-            app.boards[name] = board
-            app.show_board(name)
-        board.events.loaded += ready
-        board.events.moved += lambda x, y, name=name: app.board_at(name, x, y)
-        boards.append(board)
+    def ready():
+        app.boards.update(overlay=overlay, radar=radar)
+        app.show_boards()
+    overlay.events.loaded += ready
+    overlay.events.moved += lambda x, y: app.board_at("overlay", x, y)
 
     def close():
-        for board in boards:
-            board.destroy()
+        overlay.destroy()
+        radar.destroy()
     window.events.closed += close
     return window
 
 
 def leave(app):
-    """End the program at once. A normal exit crashes if the voice is still busy with a sentence."""
+    """End the program at once. If Windows gets to close the voice and the microphone nicely, that often crashes."""
     app.lock.acquire(timeout=2)                      # let a lap that is being saved finish first
     sys.stdout.flush()
     sys.stderr.flush()
-    os._exit(0)
+    kernel32 = ctypes.WinDLL("kernel32")
+    kernel32.TerminateProcess(ctypes.c_void_p(-1), 0)       # -1 is this program itself
 
 
 def main():

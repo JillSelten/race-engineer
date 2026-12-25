@@ -4,6 +4,7 @@
   "lap_report_every": 1,
   "coaching": 2,
   "game": "auto",
+  "console": false,
   "drive_with": "wheel",
   "look": "auto",
   "units": "metric",
@@ -17,7 +18,7 @@
     "laps": true, "position": true, "gaps": true, "spotter": true, "fuel": true, "pit": true, "tyres": true,
     "weather": true, "flags": true, "damage": true, "news": true, "setup": true
   },
-  "voice": { "name": "bm_george", "speed": 1.1, "volume": 1.0, "radio": "beep", "output": "", "input": "" },
+  "voice": { "name": "bm_george", "speed": 1.1, "volume": 1.0, "radio": "beep", "output": "", "input": "", "ready": true },
   "tyre_wear": {
     "f1": { "warn": 50, "box": 70, "hot": 115 },
     "assetto_corsa": { "warn": 4, "box": 8, "hot": 110 },

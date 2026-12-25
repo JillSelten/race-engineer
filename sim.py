@@ -17,11 +17,12 @@ def packets(fmt=2026, uid=1, lap=1, fraction=0.0, total_laps=8, position=5, fuel
             finished=False, session=15, player=3, temp=95, penalties=0, t=0.0, speed=200, throttle=0.0, brake=0.0,
             steer=0.0, front_slip=0.0, rear_slip=0.0, front_ratio=0.0, rear_ratio=0.0, setup=None, now_ms=0, x=0.0, y=0.0,
             status=1, invalid=False, time_left=3600, bests=None, trial=None, event=None,
-            window=(0, 0, 0), stops=0, stop_ms=0, serve=(0, 0), nose=(0.0, -1.0), near=None, names=(), numbers=()):
+            window=(0, 0, 0), stops=0, stop_ms=0, serve=(0, 0), nose=(0.0, -1.0), near=None, names=(), numbers=(), apart=()):
     """status: 1 flying lap, 2 in lap, 3 out lap. bests: {position: best lap in ms}. trial: (session, personal, rival) in ms.
     event: (code, bytes that follow it).
     window: (ideal lap, latest lap, place you'd come out in). serve: drive-throughs and stop-gos still to do.
-    nose: which way everyone points, seen from above. near: {car: (x, y)} of the others."""
+    nose: which way everyone points, seen from above. near: {car: (x, y)} of the others.
+    apart: metres to the car ahead and to the one behind."""
     lay = FORMATS[fmt]
     n, sizes = lay["cars"], lay["sizes"]
     head = lambda pid: HEADER.pack(fmt, fmt % 100, 1, 0, 1, pid, uid, t, 0, 0, player, 255)
@@ -49,8 +50,10 @@ def packets(fmt=2026, uid=1, lap=1, fraction=0.0, total_laps=8, position=5, fuel
         small = [pos, lap, pit if me else 0, stops if me else 0, min(2, max(0, int(fraction * 3))), int(me and invalid),
                  penalties if me else 0, 0, 0, *(serve if me else (0, 0)), pos, status if me else 1,
                  3 if me and finished else 2, 0]
+        total = (lap - 1 + fraction) * 5000 + (0 if me else apart[0] if pos == position - 1 else -apart[1] if pos == position + 1 else 2000) \
+            if apart else 0.0
         LAP.pack_into(laps, car * LAP.size, last_ms, int(now_ms), 0, 0, 0, 0, 0 if pos == 1 else gap, 0, 0, 0,
-                      fraction * 5000, 0.0, 0.0, *small, 0, stop_ms if me else 0, 0, 0.0, 0)
+                      fraction * 5000, total, 0.0, *small, 0, stop_ms if me else 0, 0, 0.0, 0)
         STATUS.pack_into(state, car * lay["status"], 0, 0, 1, 55, 0, fuel, 110.0, 0.0, 13000, 4000, 8, 0, 0,
                          18, 17, 4, 0)
         struct.pack_into("<f", state, car * lay["status"] + 37, 2_000_000.0)
