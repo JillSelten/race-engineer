@@ -9,6 +9,7 @@ import anthropic
 
 from engineer import TIMED, count, difference, drop_zone, lap_time, off_the_front, tidy
 from language import ENGLISH_NAMES, GAME_PHRASES, keywords, plain, translate
+from names import driver_name, start
 from style import summary
 
 SYSTEM = """You are a race engineer on the radio to a driver who is driving right now in a racing sim.
@@ -29,6 +30,9 @@ The question comes from speech recognition, so read past small mishearings."""
 def telemetry_for_ai(snap, strategy, style):
     data = {k: v for k, v in asdict(snap).items() if v not in (None, "", {}, ()) and k not in ("session_id", "clock", "place", "near") and not (v == 0 and (k.endswith("_ms") or k == "last_safe"))}
     data.pop("news", None)
+    for key in ("car_ahead", "car_behind"):
+        if key in data:
+            data[key]["name"] = driver_name(data[key]) or "unknown"
     for key in ("wear", "tyre_temp"):
         data[key] = [round(v, 1) for v in data[key]]
     data["fuel"] = round(data["fuel"], 1)
@@ -186,9 +190,12 @@ def local_answer(question, snap, plan, style):
     if has("gap", "ahead", "behind", "front", "gaps"):
         if "gaps" in snap.missing:
             return f"{snap.game} doesn't give me gaps."
-        ahead = f"{snap.gap_ahead_s:.1f} to the car ahead" if snap.gap_ahead_s else "Nobody ahead"
-        behind = f"{snap.gap_behind_s:.1f} to the car behind" if snap.gap_behind_s else "nobody behind"
-        return f"{ahead}, {behind}."
+        said = []
+        for side, gap, car in ("ahead", snap.gap_ahead_s, snap.car_ahead), ("behind", snap.gap_behind_s, snap.car_behind):
+            name = driver_name(car)
+            said.append(f"Nobody {side}." if not gap else f"{start(name)} is {gap:.1f} seconds {side}." if name
+                        else f"{gap:.1f} to the car {side}.")
+        return " ".join(said)
     if has("damage", "wing", "broken"):
         if "damage" in snap.missing:
             return f"{snap.game} doesn't tell me about damage."

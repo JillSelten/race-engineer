@@ -1,9 +1,10 @@
 """Decides what the engineer says without being asked, and works out fuel and tyre strategy."""
 import math
-import re
 from collections import deque
 from dataclasses import dataclass, replace
 from statistics import median
+
+from names import driver_name, start
 
 URGENT, NORMAL, CHAT = 0, 1, 2
 TIMED = ("qualifying", "time trial")        # sessions that are all about one lap
@@ -21,15 +22,6 @@ class Call:
     priority: int = NORMAL
     ttl: float = 12.0        # seconds before it's too old to be worth saying
     topic: str = ""          # one of TOPICS, or empty for things that are always said
-
-
-def driver_name(car):
-    """A name worth saying out loud. Nothing for "Player", "unknown" or a name with numbers in it."""
-    name = (car or {}).get("name", "")
-    letters = re.sub(r"[ .'-]", "", name)
-    if not letters.isalpha() or name.lower() in ("player", "unknown"):
-        return ""
-    return name.title() if name.isupper() else name
 
 
 def tidy(number):
@@ -412,7 +404,7 @@ class Engineer:
             elif kind == "start":
                 calls.append(Call(f"Your reaction at the start was {what[0]:.2f} seconds.", ttl=6, topic="news"))
             elif snap.session == "race" and not snap.finished:
-                name, mine = what[0].title() if what[0].isupper() else what[0], what[1]
+                name, mine = start(driver_name(what[0])), what[1]
                 if kind == "out" and name and not mine:
                     calls.append(Call(f"{name} is out of the race.", topic="news"))
                 elif kind == "fastest lap" and snap.lap > 2:        # on the first laps everyone sets one
@@ -457,23 +449,26 @@ class Engineer:
                 self.position_since = None
             elif self.position_since is None or snap.position != p.position:
                 if self.position_since is None:
-                    self.rivals = driver_name(p.car_ahead), driver_name(p.car_behind)      # who was around you before
+                    self.rivals = p.car_ahead, p.car_behind                                # who was around you before
                 self.position_since = now
             elif now - self.position_since > (2 if race else 8):
                 gained = snap.position < self.position_said
                 text = f"Good job, that's P{snap.position}." if gained else f"We've dropped to P{snap.position}."
                 extra = "" if gained else "Head down." if race else drop_zone(snap)
                 # Only with a name if you really swapped places, and it's not that someone else stopped.
-                rival = self.rivals[0 if gained else 1]
-                if race and rival and rival == driver_name(snap.car_behind if gained else snap.car_ahead):
-                    text = f"You're past {rival}. {text}" if gained else f"{rival} got past you. {text}"
+                before, after = self.rivals[0 if gained else 1], snap.car_behind if gained else snap.car_ahead
+                rival = driver_name(before)
+                if race and rival and after and all(before.get(k) == after.get(k) for k in ("name", "number")):
+                    text = f"You're past {rival}. {text}" if gained else f"{start(rival)} got past you. {text}"
                 calls.append(Call(f"{text} {extra}".strip(), topic="position"))
                 self.position_said, self.position_since = snap.position, None
         if race:
             close = lambda g: g is not None and g < 1.0
             if close(snap.gap_behind_s) and not close(p.gap_behind_s) and snap.lap > 1 \
                     and self._once("defend", now, 90):
-                calls.append(Call(f"Car behind is within a second. {snap.gap_behind_s:.1f}.", NORMAL, 5, "gaps"))
+                name = driver_name(snap.car_behind)
+                text = f"{start(name)} is right behind you." if name else "Car behind is within a second."
+                calls.append(Call(f"{text} {snap.gap_behind_s:.1f}.", NORMAL, 5, "gaps"))
             if snap.overtake_ready and not p.overtake_ready and self._once("overtake", now, 90):
                 calls.append(Call("Overtake available.", NORMAL, 4, "gaps"))
         return calls

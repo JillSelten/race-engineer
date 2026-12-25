@@ -19,6 +19,8 @@ and more. Windows only.
   distance, orange within a second and red when they're right there. Press Radar in the app and drag it where you like.
 - **Spotter:** "car left", "car right", "three wide" and "clear", a warning when a fast car comes up behind you, and who you passed
   or who passed you. These short calls cut in on whatever your engineer is saying. The names need a game that shares them.
+- **Online names:** your engineer uses what other players call themselves and says it like a name: `xX_F4stTurtle_Xx` is "Fast
+  Turtle". In F1, someone without a name you can say, or who hides it, is called by their car number.
 - **Pit stops (F1):** the game's own pit window, "box, box" on the right lap and again before the pit entry, where you'd come out,
   how long the stop took, and penalties you still have to serve. So you can silence the game's own engineer. In other games you hear
   what they share, like RaceRoom's pit window.
@@ -104,7 +106,7 @@ To run without installing, install [Python 3.13](https://www.python.org/download
 
 To release a new version: raise `VERSION` in `updates.py`, run the tests and `build.ps1`, commit and push, then
 
-    gh release create v1.4 dist/RaceEngineerSetup.exe --title "Race Engineer 1.4" --notes "What's new"
+    gh release create v1.5 dist/RaceEngineerSetup.exe --title "Race Engineer 1.5" --notes "What's new"
 
 Every installed app offers that release at its next start. The app checks the download against the SHA-256 that GitHub shows for it.
 

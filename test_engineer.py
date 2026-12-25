@@ -99,10 +99,11 @@ class F1Test(unittest.TestCase):
                     for p in packets(fmt=fmt, event=(code, rest), **kw):
                         d.feed(p)
                     return d.snapshot().news
-                self.assertEqual(news(b"FTLP", struct.pack("<Bf", 7, 81.234)), (("fastest lap", "DRIVER7", False, 81234),))
+                who = lambda name: {"name": name, "number": 0}
+                self.assertEqual(news(b"FTLP", struct.pack("<Bf", 7, 81.234)), (("fastest lap", who("DRIVER7"), False, 81234),))
                 self.assertEqual(d.snapshot().news, ())                      # told once
-                self.assertEqual(news(b"FTLP", struct.pack("<Bf", 3, 80.5)), (("fastest lap", "DRIVER3", True, 80500),))
-                self.assertEqual(news(b"RTMT", bytes([1, 8])), (("out", "DRIVER1", False),))
+                self.assertEqual(news(b"FTLP", struct.pack("<Bf", 3, 80.5)), (("fastest lap", who("DRIVER3"), True, 80500),))
+                self.assertEqual(news(b"RTMT", bytes([1, 8])), (("out", who("DRIVER1"), False),))
                 self.assertEqual(len(news(b"RTMT", bytes([1, 2]))), fmt == 2024)     # 2 means finished, 2024 gives no reason
                 self.assertEqual(news(b"RDFL"), (("red flag",),))
                 self.assertEqual(news(b"DRSE") + news(b"BUTN", bytes([1, 0, 0, 0])), ())
@@ -160,13 +161,16 @@ class EngineerTest(unittest.TestCase):
             said = [c.text for c in r.eng.update(replace(snap(lap=lap), news=what), r.now)]
             r.everything += said
             return said
-        fast = lambda name, mine, ms: ("fastest lap", name, mine, ms)
+        who = lambda name, number=0: {"name": name, "number": number}
+        fast = lambda name, mine, ms: ("fastest lap", who(name), mine, ms)
         self.assertEqual(news(fast("VERSTAPPEN", False, 81234), lap=2), [])             # everyone sets one at first
         r.step(4, lap=4)
         self.assertEqual(news(fast("VERSTAPPEN", False, 81234)), ["Verstappen has the fastest lap, 1:21.2."])
         self.assertEqual(news(fast("NORRIS", False, 81200)), [])                        # not every few seconds
         self.assertEqual(news(fast("ME", True, 81000)), ["You have the fastest lap of the race."])
-        self.assertEqual(news(("out", "DE VRIES", False), ("out", "", False), ("out", "ME", True)), ["De Vries is out of the race."])
+        self.assertEqual(news(("out", who("DE VRIES"), False), ("out", who(""), False), ("out", who("ME"), True)), ["De Vries is out of the race."])
+        self.assertEqual(news(("out", who("Player", 33), False), ("out", who("xX_S1mon_Xx", 4), False)),
+                         ["Number 33 is out of the race.", "Simon is out of the race."])
         self.assertEqual(news(("red flag",)), ["Red flag. Slow down and come back to the pits."])
         r.step(5, lap=8, finished=True, position=4)
         self.assertEqual(r.said("Chequered flag. P4. Good job, Max."), 1)
@@ -988,7 +992,9 @@ class LanguageTest(unittest.TestCase):
                            (EngineerTest, "test_personal_best_in_a_race")):
             getattr(case(), test)()
         texts += Race.everything
-        texts += [*SHOUTS, "You're past Becker.", "Becker got past you."]
+        texts += [*SHOUTS, "You're past Becker.", "Becker got past you.", "You're past number 33.", "Number 33 got past you.",
+                  "Number 33 is right behind you. 0.9."]
+        texts += [local_answer("gap", snap(position=p, names=["xX_S1mon_Xx"] * 22), {}, {}) for p in (1, 5, 20)]
         plan = {"laps_of_fuel": 6.5, "fuel_margin_laps": -0.5, "laps_to_go": 7, "laps_until_tyres_worn_out": 3,
                 "wear_per_lap": 4.0}
         style = {"tips": [], "changes": [{"name": "Front wing", "from": 25, "to": 26}, {"name": "Brake pressure", "from": 97, "to": 95}],

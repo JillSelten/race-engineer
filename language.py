@@ -31,14 +31,17 @@ Radio check.|Prueba de radio.|Test radio.|Prova radio.|Teste de rádio.
 I'm with you.|Estoy contigo.|Je suis avec toi.|Sono con te.|Estou com você.
 Nice, {0}, that's your best so far.|Bien, {0}, tu mejor vuelta hasta ahora.|Bien, {0}, ton meilleur tour jusqu'ici.|Bene, {0}, il tuo miglior giro finora.|Boa, {0}, sua melhor volta até agora.
 That was a {0}.|Vuelta en {0}.|Tour en {0}.|Giro in {0}.|Volta em {0}.
+You're past number {0}.|Has pasado al número {0}.|Tu as passé le numéro {0}.|Hai passato il numero {0}.|Você passou o número {0}.
 You're past {0}.|Has pasado a {0}.|Tu as passé {0}.|Hai passato {0}.|Você passou {0}.
 {0} got past you.|{0} te ha pasado.|{0} t'a passé.|{0} ti ha passato.|{0} passou você.
 You're P{0}.|Vas P{0}.|Tu es P{0}.|Sei P{0}.|Você está em P{0}.
 {0} to the car ahead, {1} to the one behind.|{0} con el de delante, {1} con el de detrás.|{0} sur la voiture devant, {1} sur celle de derrière.|{0} da quello davanti, {1} su quello dietro.|{0} para o carro da frente, {1} para o de trás.
-{0} to the car ahead, {1} to the car behind.|{0} con el de delante, {1} con el de detrás.|{0} sur la voiture devant, {1} sur celle de derrière.|{0} da quello davanti, {1} su quello dietro.|{0} para o carro da frente, {1} para o de trás.
-{0} to the car ahead, nobody behind.|{0} con el de delante, nadie detrás.|{0} sur la voiture devant, personne derrière.|{0} da quello davanti, nessuno dietro.|{0} para o carro da frente, ninguém atrás.
-Nobody ahead, {0} to the car behind.|Nadie delante, {0} con el de detrás.|Personne devant, {0} sur celle de derrière.|Nessuno davanti, {0} su quello dietro.|Ninguém na frente, {0} para o de trás.
-Nobody ahead, nobody behind.|Nadie delante, nadie detrás.|Personne devant, personne derrière.|Nessuno davanti, nessuno dietro.|Ninguém na frente, ninguém atrás.
+{0} is {1} seconds ahead.|{0} va {1} segundos por delante.|{0} est {1} secondes devant.|{0} è {1} secondi davanti.|{0} está {1} segundos à frente.
+{0} is {1} seconds behind.|{0} va {1} segundos por detrás.|{0} est {1} secondes derrière.|{0} è {1} secondi dietro.|{0} está {1} segundos atrás.
+{0} is right behind you.|{0} está justo detrás de ti.|{0} est juste derrière toi.|{0} è proprio dietro di te.|{0} está logo atrás de você.
+Nobody ahead.|Nadie delante.|Personne devant.|Nessuno davanti.|Ninguém na frente.
+Nobody behind.|Nadie detrás.|Personne derrière.|Nessuno dietro.|Ninguém atrás.
+{0} to the car behind.|{0} con el de detrás.|{0} sur celle de derrière.|{0} su quello dietro.|{0} para o de trás.
 {0} to the car ahead.|{0} con el de delante.|{0} sur la voiture devant.|{0} da quello davanti.|{0} para o carro da frente.
 {0} to the one behind.|{0} con el de detrás.|{0} sur celle de derrière.|{0} su quello dietro.|{0} para o de trás.
 Last lap.|Última vuelta.|Dernier tour.|Ultimo giro.|Última volta.
@@ -247,6 +250,7 @@ front left|delantero izquierdo|avant gauche|anteriore sinistra|dianteiro esquerd
 front right|delantero derecho|avant droit|anteriore destra|dianteiro direito
 rear left|trasero izquierdo|arrière gauche|posteriore sinistra|traseiro esquerdo
 rear right|trasero derecho|arrière droit|posteriore destra|traseiro direito
+number {0}|el número {0}|le numéro {0}|il numero {0}|o número {0}
 {0} damage|daños: {0}|des dégâts : {0}|danni: {0}|danos: {0}
 front left wing|alerón delantero izquierdo|aileron avant gauche|ala anteriore sinistra|asa dianteira esquerda
 front right wing|alerón delantero derecho|aileron avant droit|ala anteriore destra|asa dianteira direita

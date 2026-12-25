@@ -17,7 +17,7 @@ def packets(fmt=2026, uid=1, lap=1, fraction=0.0, total_laps=8, position=5, fuel
             finished=False, session=15, player=3, temp=95, penalties=0, t=0.0, speed=200, throttle=0.0, brake=0.0,
             steer=0.0, front_slip=0.0, rear_slip=0.0, front_ratio=0.0, rear_ratio=0.0, setup=None, now_ms=0, x=0.0, y=0.0,
             status=1, invalid=False, time_left=3600, bests=None, trial=None, event=None,
-            window=(0, 0, 0), stops=0, stop_ms=0, serve=(0, 0), nose=(0.0, -1.0), near=None, names=()):
+            window=(0, 0, 0), stops=0, stop_ms=0, serve=(0, 0), nose=(0.0, -1.0), near=None, names=(), numbers=()):
     """status: 1 flying lap, 2 in lap, 3 out lap. bests: {position: best lap in ms}. trial: (session, personal, rival) in ms.
     event: (code, bytes that follow it).
     window: (ideal lap, latest lap, place you'd come out in). serve: drive-throughs and stop-gos still to do.
@@ -68,6 +68,7 @@ def packets(fmt=2026, uid=1, lap=1, fraction=0.0, total_laps=8, position=5, fuel
         at = 1 + car * lay["part"] + lay["name"][0]
         name = (names[car] if car < len(names) else f"DRIVER{car}").encode()
         people[at: at + len(name)] = name
+        people[at - 2] = numbers[car] if car < len(numbers) else 0
     out = [head(i) + bytes(b) for i, b in ((0, place), (1, s), (2, laps), (4, people), (5, setups), (7, state), (10, damage),
                                            (13, motion), (6, telem))]
     if event:
@@ -165,7 +166,7 @@ DEMO_LAPS = [{1: (15, 0, 40), 4: (10, 20, 0)}, {4: (12, 30, 0), 6: (0, 0, 30)}, 
              {7: (12, 20, 0)}, {4: (12, 30, 0), 6: (0, 0, 20)}]
 
 
-NAMES = ("RIVERA", "BECKER", "OKAFOR", "YOU", "LINDQVIST", "MORETTI", "TANAKA", "DUBOIS", "KOWALSKI", "HUGHES", "SILVA", "NOVAK",
+NAMES = ("RIVERA", "BECKER", "OKAFOR", "YOU", "xX_F4stTurtle_Xx", "MORETTI", "TANAKA", "DUBOIS", "KOWALSKI", "HUGHES", "SILVA", "NOVAK",
          "PETROV", "JANSEN", "ROSSI", "WALSH", "SUZUKI", "FISCHER", "COSTA", "LARSEN")
 # Two rivals. When in the race, how many seconds in front of you and how many metres to your right: you pass the first one, who comes
 # back fast on the left but doesn't make it. You pass the second one after your stop.

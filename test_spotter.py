@@ -293,12 +293,12 @@ class SpotterTest(unittest.TestCase):
 
 class OvertakeTest(unittest.TestCase):
     def test_names(self):
-        def fight(before, after, names):
+        def fight(before, after, names, **more):
             engineer, heard = Engineer(CFG), []
             for second in range(12):
                 position = before if second < 5 else after
                 decoder = F1Decoder()
-                for packet in packets(lap=3, position=position, fraction=0.3, names=names, gap_ahead_ms=2000, gap_behind_ms=3000):
+                for packet in packets(lap=3, position=position, fraction=0.3, names=names, gap_ahead_ms=2000, gap_behind_ms=3000, **more):
                     decoder.feed(packet)
                 heard += [c.text for c in engineer.update(decoder.snapshot(), 100.0 + second)]
             return [h for h in heard if "P" + str(after) in h]
@@ -308,6 +308,14 @@ class OvertakeTest(unittest.TestCase):
         self.assertEqual(fight(5, 4, ["Player"] * 20), ["Good job, that's P4."])
         self.assertEqual(fight(5, 4, ()), ["Good job, that's P4."])                                 # DRIVER4 isn't a name
         self.assertEqual(fight(6, 4, people), ["Good job, that's P4."])                             # two at once
+        for fmt in (2024, 2025, 2026):                                                              # online players
+            tags = ["ANN", "BO", "CEES", "ME", "xX_F4stTurtle_Xx", "Player", "Player"] + ["Player"] * 13
+            with self.subTest(fmt=fmt):
+                self.assertEqual(fight(5, 4, tags, fmt=fmt), ["You're past Fast Turtle. Good job, that's P4."])
+                self.assertEqual(fight(5, 4, ["Player"] * 20, fmt=fmt, numbers=range(10, 32)), ["You're past number 14. Good job, that's P4."])
+                self.assertEqual(fight(4, 5, ["Player"] * 20, fmt=fmt, numbers=range(10, 32)), ["Number 14 got past you. We've dropped to P5. Head down."])
+        self.assertEqual(translate("You're past number 14. Good job, that's P4.", "es"), "Has pasado al número 14. Buen trabajo, ya eres P4.")
+        self.assertEqual(translate("Number 14 got past you.", "it"), "Il numero 14 ti ha passato.")
         self.assertEqual(translate("You're past De Vries. Good job, that's P4.", "es"), "Has pasado a De Vries. Buen trabajo, ya eres P4.")
         self.assertEqual(translate("De Vries got past you. We've dropped to P5. Head down.", "fr").split(".")[0], "De Vries t'a passé")
 

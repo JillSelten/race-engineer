@@ -261,7 +261,7 @@ class F1Decoder:
 
     def _reset(self):
         self.packets = {}
-        self.names = {}
+        self.names, self.numbers = {}, {}
         self.bests = {}          # car -> its best lap in ms, for sessions where that decides the order
         self.news = deque(maxlen=20)
         self.lights_out = None   # when the race started, until you move
@@ -299,8 +299,9 @@ class F1Decoder:
         if packet_id == 4:
             at, length = layout["name"]
             for i in range(layout["cars"]):
-                raw = body[1 + i * layout["part"] + at:][:length]
-                self.names[i] = raw.split(b"\0")[0].decode("utf-8", "replace")
+                person = body[1 + i * layout["part"]:]
+                self.names[i] = person[at: at + length].split(b"\0")[0].decode("utf-8", "replace")
+                self.numbers[i] = person[at - 2]                # on the car; every format has it two places before the name
         elif packet_id == 0:
             self.moved_at = t
         elif packet_id == 3:
@@ -371,7 +372,7 @@ class F1Decoder:
     def _event(self, p, t):
         """Race control. Every event is (kind, ...), see Engineer._news."""
         code, car = p[:4], p[4]
-        who = (self.names.get(car, ""), car == self.player)
+        who = (self._who(car), car == self.player)
         if code == b"FTLP":
             self.news.append(("fastest lap", *who, round(1000 * struct.unpack_from("<f", p, 5)[0])))
         elif code == b"RTMT" and (self.fmt <= 2024 or p[5] not in (2, 5, 9, 10)):      # those just finished or skipped it
@@ -425,9 +426,12 @@ class F1Decoder:
             **point, steer=abs(steer), front_slip=mean(angle[2], angle[3]), rear_slip=mean(angle[0], angle[1]),
             front_ratio=max(abs(ratio[2]), abs(ratio[3])), rear_ratio=max(abs(ratio[0]), abs(ratio[1])), setup=setup)
 
+    def _who(self, i):
+        return {"name": self.names.get(i) or "unknown", "number": self.numbers.get(i, 0)}
+
     def _rival(self, laps, i):
         status = STATUS.unpack_from(self.packets[7], i * self.layout["status"])
-        return {"name": self.names.get(i) or "unknown", "position": laps[i][13],
+        return {**self._who(i), "position": laps[i][13],
                 "last_lap_ms": laps[i][0], "tyre": COMPOUNDS.get(status[14], "unknown"),
                 "tyre_age_laps": status[15], "pit_stops": laps[i][16]}
 

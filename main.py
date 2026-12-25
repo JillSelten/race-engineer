@@ -20,6 +20,7 @@ from coach import Coach
 from engineer import NORMAL, TIMED, TOPICS, URGENT, Engineer, lap_time
 from games import GAMES, sources
 from language import ENGLISH_NAMES, LANGUAGES, command, translate
+from names import shown_name
 from records import Records
 from review import Recorder, brief, review, title
 from spotter import SHOUTS, Spotter
@@ -429,8 +430,8 @@ class Api:
             race = {
                 "game": s.game, "track": s.track, "session": s.session, "lap": s.lap, "total_laps": s.total_laps,
                 "position": s.position, "cars": s.cars,
-                "ahead": s.gap_ahead_s, "ahead_name": (s.car_ahead or {}).get("name", ""),
-                "behind": s.gap_behind_s, "behind_name": (s.car_behind or {}).get("name", ""),
+                "ahead": s.gap_ahead_s, "ahead_name": shown_name(s.car_ahead),
+                "behind": s.gap_behind_s, "behind_name": shown_name(s.car_behind),
                 "last": lap_time(s.last_lap_ms) if s.last_lap_ms > 0 else "",
                 "best": lap_time(app.engineer.best) if app.engineer.best else "",
                 "record": lap_time(s.record_ms) if s.record_ms else "", "rival": lap_time(s.rival_ms) if s.rival_ms else "",
