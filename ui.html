@@ -913,7 +913,7 @@ async function fillSettings() {
     e.onchange = async () => {
       await api.change(e.dataset.set, e.type === "checkbox" ? e.checked : e.type === "range" || "number" in e.dataset ? Number(e.value) : e.value);
       if (e.dataset.set === "language" || e.dataset.set === "console") await fillSettings();
-      if (e.dataset.set === "drive_with") setTimeout(() => put("talk-name", talkName), 500);      // buttons are named after the device
+      if (e.dataset.set === "drive_with") setTimeout(() => $("learn").disabled || put("talk-name", talkName), 500);      // buttons are named after the device
     };
     if (e.type === "range") e.oninput = outputs;
   }
@@ -968,7 +968,8 @@ window.addEventListener("pywebviewready", () => {
   $("session").onchange = () => { current = $("session").value; choice = "race"; loadReview(); };
   $("learn").onclick = async () => {
     $("learn").disabled = true; $("learn").blur(); put("talk-name", {wheel: "Press a wheel button or key", controller: "Press a controller button or key", keyboard: "Press a key"}[$("s-device").value]);
-    put("talk-name", await api.learn_talk_button()); $("learn").disabled = false;
+    const name = await api.learn_talk_button(); put("talk-name", name || "No button pressed"); $("learn").disabled = false;
+    if (!name) setTimeout(() => $("learn").disabled || put("talk-name", talkName), 2500);
   };
   $("ask-form").onsubmit = e => { e.preventDefault(); api.ask($("ask").value); $("ask").value = ""; };
   $("ask").onfocus = () => api.typing(true); $("ask").onblur = () => api.typing(false);

@@ -599,7 +599,7 @@ class Api:
                     time.sleep(0.02)
         finally:
             self._app.learning = False
-        return binding_name(self._app.cfg["push_to_talk"], self._app.cfg["drive_with"])
+        return binding_name(binding, self._app.cfg["drive_with"]) if binding else ""
 
     def preview(self):
         self._app.speaker.say(translate(PREVIEW, self._app.cfg["language"]), URGENT, 30)

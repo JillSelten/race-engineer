@@ -1,6 +1,7 @@
 """Run: python -m unittest"""
 import ctypes
 import json
+import base64
 import contextlib
 import hashlib
 import io
@@ -11,6 +12,8 @@ import struct
 import tempfile
 import time
 import unittest
+import zlib
+from ctypes import wintypes
 from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
@@ -19,6 +22,7 @@ from unittest import mock
 import numpy as np
 
 import main
+import pads
 import settings
 import updates
 from accounts import Accounts
@@ -33,7 +37,7 @@ from sim import CAR_SETUP, at_time, driving, grid_order, make_lap, packets
 from spotter import SHOUTS
 from style import LOCK_TIP, SPIN_TIP, Style, summary
 from telemetry import ACGraphics, ACPhysics, ACSource, ACStatic, F1Decoder, Point
-from voice import DEVICES, Microphone, binding_name, guess_device, learn_binding, radio_tone, voices_for
+from voice import DEVICES, Microphone, binding_down, binding_name, guess_device, learn_binding, radio_tone, voices_for
 
 CFG = json.loads(Path(__file__).with_name("config.json").read_text(encoding="utf-8"))
 
@@ -532,7 +536,9 @@ class DeviceTest(unittest.TestCase):
     def test_button_names(self):
         for maker, binding, device, name in ((0x045E, "wheel:0:0", "controller", "A button"), (0x045E, "wheel:0:8", "wheel", "Left stick"),
                                              (0x054C, "wheel:1:1", "controller", "Cross"), (0x046D, "wheel:0:4", "wheel", "Wheel button 5"),
-                                             (0, "wheel:0:4", "controller", "Controller button 5"), (0x045E, "wheel:0:34", "controller", "D-pad down")):
+                                             (0, "wheel:0:4", "controller", "Controller button 5"), (0x045E, "wheel:0:34", "controller", "D-pad down"),
+                                             (0, f"pad:{0x046DC266}:4", "wheel", "Wheel button 5"), (0, f"pad:{0x046DC266}:32", "wheel", "D-pad up"),
+                                             (0, f"pad:{0x046DC266}:36", "wheel", "Wheel button 33"), (0, f"pad:{0x054C0CE6}:1", "controller", "Cross")):
             with mock.patch("voice._joy_maker", return_value=maker):
                 self.assertEqual(binding_name(binding, device), name)
 
@@ -544,13 +550,94 @@ class DeviceTest(unittest.TestCase):
 
     def test_learning_a_button(self):
         presses = iter([0, 0, 1 << 35])
-        with mock.patch("voice._joy_buttons", side_effect=lambda d: next(presses, 0) if d == 0 else 0), \
-                mock.patch("voice._key_down", return_value=False), mock.patch("time.sleep"):
+        with mock.patch("voice._joy_buttons", side_effect=lambda d: next(presses, 0) if d == 0 else 0), mock.patch("voice._joy_number", return_value=0), \
+                mock.patch("voice._pads", **{"numbers.return_value": set()}), mock.patch("voice._key_down", return_value=False), mock.patch("time.sleep"):
             self.assertEqual(learn_binding("controller", 1), "wheel:0:35")
-        with mock.patch("voice._joy_buttons", return_value=1) as joystick, mock.patch("time.sleep"), \
+        with mock.patch("voice._joy_buttons", return_value=1) as joystick, mock.patch("voice._pads") as direct, mock.patch("time.sleep"), \
                 mock.patch("voice._key_down", side_effect=lambda code: code == 75):
             self.assertEqual(learn_binding("keyboard", 1), "key:75")
             joystick.assert_not_called()
+            direct.numbers.assert_not_called()
+
+    # What Windows says about the buttons of a Logitech G923. The old way of asking only gets zeros from it.
+    WHEEL = zlib.decompress(base64.b85decode(
+              'c-qa9%?iRW5QI0OrD<tF!HZgdPM%fpAl}4-;6;1}FTRCuUT4!ysao3RBF>OaS`xnQH0Q_ty1blj0VygKlc5Y%Q9?ruvSSb^yMy;B)Faj!gV%<-wTJ6+v'
+              '`FRyUW}?QAkfCdgBhW4@*W&M)3k2hi@s1pR4w1qx1TlaG=ZIp;(c};gUZQj$+ItK13OLOit{noIYv0K2WJO6<+Y^SIFWFS2WJaA&EPf;KQJMY|C4%fRC'
+              'U9M=5QB>Q%j|v%;Uakn{ufIt>_=5Y;JtBpSGW&M{e4l_*PSHK`mqT!~R~BdK#w'))
+
+    def report(self, *buttons, hat=8):
+        """What the wheel sends with these buttons down, made by Windows itself."""
+        layout = ctypes.create_string_buffer(self.WHEEL, len(self.WHEEL))
+        size = pads.Reports(layout).size
+        out, used, many = ctypes.create_string_buffer(size), (wintypes.USHORT * len(buttons))(*buttons), wintypes.ULONG(len(buttons))
+        pads._hid.HidP_SetUsageValue(0, 1, 0, 0x39, hat, layout, out, size)
+        if buttons:
+            self.assertEqual(pads._hid.HidP_SetUsages(0, 9, 0, used, ctypes.byref(many), layout, out, size), 0x110000)
+        return out.raw
+
+    def test_every_button_of_a_wheel(self):
+        reports = pads.Reports(ctypes.create_string_buffer(self.WHEEL, len(self.WHEEL)))
+        for button in range(1, 26):
+            self.assertEqual(reports.buttons(self.report(button)), 1 << button - 1)
+        self.assertEqual(reports.buttons(self.report(1, 5, 25)), 1 | 1 << 4 | 1 << 24)
+        self.assertEqual([reports.buttons(self.report(hat=h)) >> 32 for h in range(9)], [1, 1, 2, 2, 4, 4, 8, 8, 0])
+
+    def test_talk_button_on_a_wheel(self):
+        """The whole way: a wheel that sends its buttons, one that gets unplugged and comes back."""
+        k = ctypes.WinDLL("kernel32")
+        k.CreateNamedPipeW.restype = wintypes.HANDLE
+        path, number, got = rf"\\.\pipe\race-engineer-test-{os.getpid()}", 0x046DC266, wintypes.DWORD()
+
+        def plug_in():
+            handle = wintypes.HANDLE(k.CreateNamedPipeW(path, 2, 0, 1, 4096, 4096, 0, None))
+            self.addCleanup(k.CloseHandle, handle)
+            return handle
+
+        def send(wheel, *buttons):
+            data = self.report(*buttons)
+            self.assertTrue(k.WriteFile(wheel, data, len(data), ctypes.byref(got), None))
+
+        def until(check):
+            end = time.monotonic() + 3
+            while not check() and time.monotonic() < end:
+                time.sleep(0.01)
+            self.assertTrue(check())
+
+        wheel = plug_in()
+        layout = ctypes.create_string_buffer(self.WHEEL, len(self.WHEEL))
+        with mock.patch("pads.connected", return_value={path: (number, layout)}), mock.patch("voice._pads", pads.Pads()) as direct, \
+                mock.patch("voice._joy_number", side_effect=lambda d: number if d == 0 else 0), mock.patch("voice._joy_buttons", return_value=0), \
+                mock.patch("voice._key_down", return_value=False):
+            self.assertIsNone(direct.buttons(number))                    # nothing sent yet
+            until(lambda: k.ConnectNamedPipe(wheel, None) or k.GetLastError() in (0, 535))
+            send(wheel, 5)                                               # held before you choose, so that isn't the one
+            until(lambda: direct.buttons(number) == 1 << 4)
+            real, naps = time.sleep, []
+
+            def nap(seconds):                                            # you press it a moment after the app starts to listen
+                naps.append(seconds)
+                if len(naps) == 5:
+                    send(wheel, 5, 24)
+                real(0.02)
+
+            with mock.patch("time.sleep", side_effect=nap):
+                talk = learn_binding("wheel", 3)
+            self.assertEqual(talk, f"pad:{number}:23")
+            until(lambda: binding_down(talk))
+            send(wheel)
+            until(lambda: not binding_down(talk))
+            k.CloseHandle(wheel)                                         # unplugged
+            until(lambda: not direct.down)
+            self.assertFalse(binding_down(talk))
+            wheel = plug_in()
+            direct.next_look = 0
+            direct.look()
+            until(lambda: direct.down)
+            send(wheel, 24)
+            until(lambda: binding_down(talk))
+            cfg = json.loads(json.dumps(CFG))
+            settings.change(cfg, "push_to_talk", talk)                   # and it can be saved
+            self.assertEqual(cfg["push_to_talk"], talk)
 
 
 class TyreRequestTest(unittest.TestCase):
