@@ -1,0 +1,417 @@
+"""AI race engineer for F1 24 / F1 25 and Assetto Corsa. Run: python main.py"""
+import copy
+import json
+import sys
+import threading
+import time
+import traceback
+from collections import deque
+from pathlib import Path
+
+import settings
+from accounts import DATA, Accounts
+from brain import Brain
+from coach import Coach
+from engineer import NORMAL, TOPICS, URGENT, Engineer, lap_time
+from language import ENGLISH_NAMES, LANGUAGES, translate
+from review import Recorder, brief, review, title
+from style import Style
+from telemetry import ACSource, F1Source
+from voice import (RATE, VOICES, Ears, Speaker, binding_down, binding_name, learn_binding, record_while,
+                   sound_devices, voices_for)
+
+HERE = Path(__file__).parent
+PREVIEW = "Radio check. Box this lap for softs, you're doing a great job."
+
+
+class App:
+    def __init__(self, defaults, f1, ac, accounts):
+        self.defaults, self.cfg = defaults, copy.deepcopy(defaults)
+        self.f1, self.ac, self.accounts = f1, ac, accounts
+        self.lock = threading.RLock()                # telemetry loop against signing in and out
+        self.radio, self.next_id = deque(maxlen=200), 0
+        self.radio_lock = threading.Lock()
+        self.engineer, self.brain = Engineer(self.cfg), Brain(self.cfg)
+        self.speaker = Speaker(self.cfg["voice"], lambda text: self.log("engineer", text))
+        self.asking = threading.Lock()
+        self.ears_status = "Getting the microphone ready"
+        self.listening = self.button_held = self.typing = self.learning = False
+        self.driver = self.name = None
+        self._clear()
+
+    def _clear(self):
+        """Forget the last driver. Called with nobody signed in yet."""
+        self.demo_stop = None
+        self.my_style = self.style = Style()         # the demo uses throwaway ones
+        self.my_recorder = self.recorder = Recorder()
+        self.demo_recorder, self.coach = None, Coach()
+        self.titles = {}
+        self.report = self.style.report()
+        self.brief, self.review_version = brief(None), 0
+        self.snap, self.plan, self.live = None, {}, False
+        self.setup_told = self.finished_at = None
+        self.engineer.reset(None)
+        self.brain.history.clear()
+        with self.radio_lock:
+            self.radio.clear()
+
+    def start(self):
+        for loop in (self.telemetry_loop, self.listen_loop):
+            threading.Thread(target=loop, daemon=True).start()
+
+    def log(self, who, text):
+        with self.radio_lock:
+            self.next_id += 1
+            self.radio.append({"id": self.next_id, "who": who, "text": text})
+
+    # ---- drivers
+
+    def sign_in(self, driver):
+        with self.lock:
+            name, saved = self.accounts.profile(driver)
+            settings.use(self.cfg, self.defaults, saved)
+            self._clear()
+            folder = self.accounts.folder(driver)
+            self.my_style = self.style = Style(folder / "style.json")
+            self.my_recorder = self.recorder = Recorder(folder / "sessions")
+            self.report = self.style.report()
+            self.driver, self.name = driver, name
+        self.brain.connect()
+
+    def sign_out(self):
+        with self.lock:
+            if self.demo_stop:
+                self.demo_stop.set()
+            self.driver = self.name = None
+            self._clear()
+
+    # ---- questions
+
+    def ask(self, question):
+        self.log("driver", question)
+        with self.asking:
+            # Take these once, the telemetry loop replaces them while we think.
+            driver, snap, plan, report = self.driver, self.snap, self.plan, {**self.report, "review": self.brief}
+            try:
+                answer = self.brain.answer(question, snap, plan, report)
+            except Exception:
+                traceback.print_exc()
+                answer = translate("Sorry, I lost that one. Ask me again.", self.cfg["language"])
+            if driver == self.driver:
+                self.speaker.say(answer, URGENT, ttl=30)
+
+    def talk_pressed(self):
+        if not self.driver or self.learning:
+            return False
+        return self.button_held or (not self.typing and binding_down(self.cfg["push_to_talk"]))
+
+    def listen_loop(self):
+        ears = tried = None
+        while True:
+            language = self.cfg["language"]
+            if language != tried:
+                ears, tried = None, language
+                self.ears_status = "Getting the microphone ready" if language == "en" \
+                    else f"Getting ready to understand {ENGLISH_NAMES[language]}"
+                try:
+                    ears = Ears(self.cfg["whisper_model"], language)
+                    self.ears_status = ""
+                except Exception as e:
+                    traceback.print_exc()
+                    self.ears_status = f"Talking is off, but you can type. {e}"
+            if not ears or not self.talk_pressed():
+                time.sleep(0.02)
+                continue
+            self.speaker.hold.set()
+            self.listening, text = True, ""
+            try:
+                audio = record_while(self.talk_pressed, self.cfg["voice"]["input"])
+                self.listening = False
+                text = ears.transcribe(audio) if len(audio) > RATE * 0.4 else ""
+                self.ears_status = ""
+            except Exception as e:
+                traceback.print_exc()
+                self.ears_status = f"Microphone problem. {e}"
+                time.sleep(1)
+            finally:
+                self.listening = False
+                self.speaker.hold.clear()
+            if text:
+                threading.Thread(target=self.ask, args=(text,), daemon=True).start()
+
+    # ---- telemetry
+
+    def telemetry_loop(self):
+        while True:
+            try:
+                with self.lock:
+                    self.tick()
+            except Exception:
+                traceback.print_exc()
+                time.sleep(1)
+            time.sleep(0.05)
+
+    def poll(self):
+        """(snapshot, new lap points) from the chosen game."""
+        game = "f1" if self.demo_stop else self.cfg["game"]
+        snap, points = None, []
+        if self.f1:
+            snap = self.f1.poll()                    # always read, so old packets don't pile up
+            points = list(self.f1.decoder.samples)
+            self.f1.decoder.samples.clear()
+        if game == "ac" or not self.driver:
+            snap, points = None, []
+        if self.driver and game != "f1" and not snap:
+            snap = self.ac.poll()
+            points += self.ac.samples
+        self.ac.samples.clear()
+        return snap, points
+
+    def tick(self):
+        snap, points = self.poll()
+        self.live = snap is not None
+        if self.demo_stop and self.demo_stop.is_set() and not snap:
+            self.demo_stop, self.style, self.recorder = None, self.my_style, self.my_recorder
+            self.report, self.snap, self.plan = self.style.report(), None, {}
+            self.brief = self._brief()
+        for p in points:
+            if self.recorder.feed(p):
+                self.review_version += 1
+                self.brief = self._brief()
+                self.call(self.coach.lap_done(self.recorder.session, self.cfg["coaching"]), NORMAL, 12)
+            self.call(self.coach.feed(p), NORMAL, 4)
+            if p.game == "F1":
+                self.learn_style(p)
+        if snap:
+            now = time.monotonic()
+            for call in self.engineer.update(snap, now):
+                self.call(call.text, call.priority, call.ttl, call.topic)
+            self.snap, self.plan = snap, self.engineer.strategy(snap)
+            self.announce_review(snap, now)
+
+    def _brief(self):
+        return brief(self.recorder.session, mph=self.cfg["units"] == "imperial")
+
+    def call(self, text, priority, ttl, topic=""):
+        if text and (not topic or self.cfg["topics"][topic]):
+            self.speaker.say(translate(text, self.cfg["language"]), priority, ttl)
+
+    def learn_style(self, sample):
+        before = self.style.prev
+        if self.style.feed(sample) or before is None or before.setup != sample.setup or before.track != sample.track:
+            self.report = self.style.report()
+            changes = [(c["key"], c["to"]) for c in self.report["changes"]]
+            if changes and changes != self.setup_told and sample.session != "race":
+                self.call("I've got a setup idea for you. Have a look when you're back in the garage.",
+                          NORMAL, 30, "setup")
+            if changes:
+                self.setup_told = changes
+
+    def announce_review(self, snap, now):
+        """A few seconds after the flag, say where the time went. Once per session."""
+        if not snap.finished:
+            self.finished_at = None
+        elif self.finished_at is None:
+            self.finished_at = now
+        elif self.finished_at and now - self.finished_at > 3:
+            self.finished_at = 0                     # done
+            if snap.session == "race" and self.recorder.session and len(self.recorder.session["laps"]) > 1:
+                self.call(f"Your race review is ready. {self.brief}", NORMAL, 60, "setup")
+
+    def demo(self, on):
+        from sim import run_race
+        with self.lock:
+            if on and self.driver and not self.demo_stop and not self.live and self.f1:
+                stop, port = threading.Event(), self.f1.sock.getsockname()[1]
+                self.demo_stop, self.style = stop, Style()
+                self.demo_recorder = self.recorder = Recorder(demo=True)
+                self.report = self.style.report()
+
+                def race():
+                    try:
+                        run_race(port, stop)
+                    finally:
+                        stop.set()
+                threading.Thread(target=race, daemon=True).start()
+            elif not on and self.demo_stop:
+                self.demo_stop.set()
+
+    # ---- reviews
+
+    def reviews(self):
+        """Every session that can be looked at, newest first, as (id, title)."""
+        now = [r.session for r in (self.demo_recorder, self.my_recorder) if r and r.session and r.session["laps"]]
+        known = {s["id"]: title(s) for s in now}
+        for session_id in self.my_recorder.saved():
+            if session_id not in known:
+                if session_id not in self.titles:
+                    session = self.my_recorder.load(session_id)
+                    self.titles[session_id] = title(session) if session else None
+                if self.titles[session_id]:
+                    known[session_id] = self.titles[session_id]
+        return sorted(known.items(), reverse=True)
+
+    def open_review(self, session_id, choice):
+        for r in (self.demo_recorder, self.my_recorder):
+            session = r.load(session_id) if r else None
+            if session:
+                return review({**session, "laps": list(session["laps"])}, choice, self.cfg["units"] == "imperial")
+        return None
+
+
+class Api:
+    """What the window can call. Names starting with _ are not exposed to it."""
+
+    def __init__(self, app, problem=""):
+        self._app, self._problem = app, problem
+
+    # ---- signing in
+
+    def drivers(self):
+        return self._app.accounts.list()
+
+    def create_driver(self, name, password, remember):
+        try:
+            driver = self._app.accounts.create(str(name), str(password), settings.personal(self._app.defaults))
+        except ValueError as e:
+            return str(e)
+        return self._enter(driver, remember)
+
+    def sign_in(self, driver, password, remember):
+        try:
+            if not self._app.accounts.check(driver, str(password)):
+                return "That password isn't right. Try again."
+        except (ValueError, OSError, KeyError) as e:
+            print(f"[accounts] {e!r}")
+            return "I can't open this driver's files."
+        return self._enter(driver, remember)
+
+    def _enter(self, driver, remember):
+        self._app.sign_in(driver)
+        self._app.accounts.remember(driver if remember else None)
+        return ""
+
+    def sign_out(self):
+        self._app.accounts.remember(None)
+        self._app.sign_out()
+
+    # ---- live
+
+    def state(self, since):
+        app, s = self._app, self._app.snap
+        problem = self._problem or (app.f1.decoder.problem if app.f1 else "") or ""
+        out = {"driver": app.name, "notices": [n for n in (problem, app.speaker.status, app.ears_status) if n]}
+        if not app.driver:
+            return out
+        race = None
+        if s:
+            limits = app.engineer.limits(s)
+            hot = (lambda c: c * 9 / 5 + 32) if app.cfg["units"] == "imperial" else (lambda c: c)
+            race = {
+                "game": s.game, "track": s.track, "session": s.session, "lap": s.lap, "total_laps": s.total_laps,
+                "position": s.position, "cars": s.cars,
+                "ahead": s.gap_ahead_s, "ahead_name": (s.car_ahead or {}).get("name", ""),
+                "behind": s.gap_behind_s, "behind_name": (s.car_behind or {}).get("name", ""),
+                "last": lap_time(s.last_lap_ms) if s.last_lap_ms > 0 else "",
+                "best": lap_time(app.engineer.best) if app.engineer.best else "",
+                "fuel": round(s.fuel, 1), "fuel_unit": s.fuel_unit, "plan": app.plan,
+                "wear": [round(w, 1) for w in s.wear], "temp": [round(hot(t)) for t in s.tyre_temp],
+                "warn": limits["warn"], "box": limits["box"], "tyre": s.tyre, "tyre_age": s.tyre_age,
+                "damage": list(s.damage), "weather": s.weather, "rain": s.rain_in_min,
+                "flag": s.safety_car or (s.flag + " flag" if s.flag in ("yellow", "blue", "black", "chequered") else ""),
+            }
+        with app.radio_lock:
+            radio = [m for m in app.radio if m["id"] > since]
+        current = app.recorder.session
+        return {**out, "live": app.live, "demo": bool(app.demo_stop), "race": race, "radio": radio,
+                "listening": app.listening, "style": app.report, "talk": binding_name(app.cfg["push_to_talk"]),
+                "review": [app.review_version, current["id"] if current and current["laps"] else None],
+                "look": app.cfg["look"], "units": app.cfg["units"], "game": app.cfg["game"], "can_demo": app.f1 is not None}
+
+    def ask(self, text):
+        if self._app.driver and text.strip():
+            threading.Thread(target=self._app.ask, args=(text.strip()[:500],), daemon=True).start()
+
+    def talk(self, held):
+        self._app.button_held = bool(held)
+
+    def typing(self, on):
+        self._app.typing = bool(on)
+
+    def demo(self, on):
+        self._app.demo(bool(on))
+
+    # ---- reviews
+
+    def reviews(self):
+        return self._app.reviews()
+
+    def review(self, session_id, choice):
+        return self._app.open_review(session_id, choice)
+
+    # ---- settings
+
+    def settings(self):
+        try:
+            speakers, microphones = sound_devices()
+        except Exception as e:
+            print(f"[voice] {e!r}")
+            speakers, microphones = [], []
+        values = settings.personal(self._app.cfg)
+        return {"values": values, "languages": LANGUAGES, "topics": TOPICS, "speakers": speakers,
+                "voices": {v: VOICES[v] for v in voices_for(values["language"])}, "microphones": microphones, "claude_ready": self._app.brain.client is not None}
+
+    def change(self, name, value):
+        try:
+            settings.change(self._app.cfg, name, value)
+        except (KeyError, ValueError, TypeError) as e:
+            print(f"[settings] Refused {name}: {e!r}")
+            return
+        if name == "claude":
+            self._app.brain.connect()
+        self._save()
+
+    def _save(self):
+        if self._app.driver:
+            self._app.accounts.save_settings(self._app.driver, settings.personal(self._app.cfg))
+
+    def learn_talk_button(self):
+        self._app.learning = True
+        try:
+            binding = learn_binding()
+            if binding:
+                self.change("push_to_talk", binding)
+                while binding_down(binding):         # don't start recording with the same press
+                    time.sleep(0.02)
+        finally:
+            self._app.learning = False
+        return binding_name(self._app.cfg["push_to_talk"])
+
+    def preview(self):
+        self._app.speaker.say(translate(PREVIEW, self._app.cfg["language"]), URGENT, 30)
+
+
+def main():
+    if sys.stderr is None:                           # started without a console, so keep a log instead
+        DATA.mkdir(exist_ok=True)
+        sys.stdout = sys.stderr = open(DATA / "engineer.log", "w", encoding="utf-8", buffering=1)
+    import webview
+    cfg = json.loads((HERE / "config.json").read_text(encoding="utf-8"))
+    port, f1, problem = cfg["f1_udp"]["port"], None, ""
+    try:
+        f1 = F1Source(cfg["f1_udp"]["host"], port)
+    except OSError as e:
+        print(e)
+        problem = f"F1 is off because another app is using port {port}. Close it and restart Race Engineer."
+    accounts = Accounts()
+    app = App(cfg, f1, ACSource(), accounts)
+    if driver := accounts.remembered():
+        app.sign_in(driver)
+    webview.create_window("Race Engineer", html=(HERE / "ui.html").read_text(encoding="utf-8"),
+                          js_api=Api(app, problem), width=1240, height=860, min_size=(900, 660))
+    app.start()
+    webview.start()
+
+
+if __name__ == "__main__":
+    main()

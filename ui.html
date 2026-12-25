@@ -1,0 +1,719 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Race Engineer</title>
+<style>
+/* The look comes from a pit board: one big blue board with yellow numbers, everything else stays quiet.
+   Bahnschrift is the DIN road-sign face that ships with Windows. */
+:root {
+  color-scheme: light dark;
+  --ground: light-dark(#e8ecef, #101b26); --ink: light-dark(#14212e, #e8eef3); --muted: light-dark(#566573, #97a7b5);
+  --line: light-dark(#c9d2d9, #2a3b4b); --field: light-dark(#ffffff, #182735); --track: light-dark(#d3dbe1, #26394a);
+  --board: light-dark(#12395b, #174a76); --board-soft: light-dark(#a9c3d8, #b3cde2); --chalk: #f7fafc; --marker: #ffd84a;
+  --alert: light-dark(#bd2d1b, #ff8a75); --good: light-dark(#14724f, #56cf9f);
+  /* Time lost and gained: red against blue with a grey middle, so it also works for colour-blind drivers. */
+  --other: light-dark(#a87400, #ffd84a);
+  --lost: light-dark(#d23b3c, #eb6263); --lost-little: light-dark(#e59a97, #9c4a50);
+  --won: light-dark(#257de0, #338ced); --won-little: light-dark(#8fb8e6, #2f649c); --same: light-dark(#a9b4bd, #4a5d6e);
+}
+:root[data-look=light] { color-scheme: light; }
+:root[data-look=dark] { color-scheme: dark; }
+* { box-sizing: border-box; margin: 0; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+[hidden] { display: none !important; }
+html, body { height: 100%; }
+body {
+  font: 400 16px/1.45 Bahnschrift, "DIN Alternate", "Segoe UI", sans-serif;
+  background: var(--ground); color: var(--ink); overflow: hidden;
+}
+button, input, select { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 3px solid var(--marker); outline-offset: 2px; }
+h2 { font-size: 20px; font-weight: 600; line-height: 1.2; }
+.muted { color: var(--muted); }
+.plain { background: none; border: 1px solid var(--line); border-radius: 6px; padding: 7px 14px; }
+.plain:hover { border-color: var(--muted); }
+.key { background: var(--marker); color: #14212e; border: 0; border-radius: 6px; padding: 10px 18px; font-weight: 600; }
+.link { background: none; border: 0; padding: 4px 0; text-decoration: underline; text-underline-offset: 3px; }
+
+#app { height: 100%; display: flex; flex-direction: column; padding: 20px 28px 24px; gap: 16px; }
+header { display: flex; align-items: center; gap: 28px; min-height: 40px; }
+nav { display: flex; gap: 24px; }
+nav button { background: none; border: 0; border-bottom: 3px solid transparent; padding: 6px 0; font-size: 20px; color: var(--muted); white-space: nowrap; }
+nav button[aria-selected=true] { color: var(--ink); font-weight: 600; border-color: currentColor; }
+#link { margin-left: auto; color: var(--muted); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+header .plain { white-space: nowrap; }
+.notices { display: grid; gap: 4px; color: var(--muted); }
+.notices:empty { display: none; }
+
+main { flex: 1; min-height: 0; display: grid; }
+.view { min-height: 0; display: grid; gap: 32px; }
+#race { grid-template-columns: minmax(400px, 1.05fr) 1fr; }
+#setup { grid-template-columns: 1fr 1.05fr; }
+
+/* Login */
+#login { height: 100%; display: grid; place-content: center; justify-items: center; gap: 20px; padding: 24px; overflow-y: auto; }
+#login .panel { width: min(500px, 90vw); background: var(--board); color: var(--chalk); border-radius: 14px; padding: 36px 40px 32px; }
+#login h1 { font-size: 44px; line-height: 1.05; font-weight: 700; font-stretch: 85%; color: var(--marker); margin-bottom: 22px; }
+#driver-list { display: grid; }
+#driver-list button { background: none; border: 0; border-top: 1px solid rgb(255 255 255 / .22); padding: 13px 2px; text-align: left; font-size: 24px; font-weight: 600; overflow-wrap: anywhere; }
+#driver-list button:hover { color: var(--marker); }
+#login form { display: grid; gap: 14px; }
+#login label:not(.tick) { display: grid; gap: 5px; color: var(--board-soft); }
+#login input:not([type=checkbox]) { background: rgb(255 255 255 / .1); border: 1px solid rgb(255 255 255 / .3); border-radius: 6px; padding: 10px 12px; color: var(--chalk); }
+#login .actions { display: flex; align-items: center; justify-content: space-between; margin-top: 6px; }
+#login .link { color: var(--chalk); }
+#new-driver { margin-top: 18px; }
+#login-error { color: var(--marker); min-height: 1.45em; }
+.tick { display: flex; gap: 10px; align-items: center; cursor: pointer; }
+.tick input { width: 18px; height: 18px; accent-color: var(--won); flex: none; }
+
+/* Pit board */
+.left { display: grid; grid-template-rows: auto 1fr; gap: 24px; min-height: 0; overflow-y: auto; }
+#board { background: var(--board); color: var(--chalk); border-radius: 14px; padding: 24px 28px; min-height: 268px; position: relative; overflow: hidden; display: grid; align-items: center; }
+#board.flagged { padding-top: 60px; }
+#flag { position: absolute; inset: 0 0 auto 0; padding: 7px 28px; background: var(--marker); color: #14212e; font-size: 20px; font-weight: 600; }
+#flag::first-letter, .cap::first-letter { text-transform: uppercase; }
+#numbers { display: grid; grid-template-columns: auto 1fr; gap: clamp(18px, 3vw, 44px); align-items: center; }
+#position { font-size: clamp(120px, 16.5vw, 200px); line-height: .9; font-weight: 700; font-stretch: 75%; color: var(--marker); font-variant-numeric: tabular-nums; }
+#rows { display: grid; gap: 14px; min-width: 0; }
+#rows > div { display: grid; grid-template-columns: 58px auto minmax(0, 1fr); align-items: baseline; gap: 10px; }
+#rows span { color: var(--board-soft); }
+#rows b { font-size: clamp(34px, 3.8vw, 46px); line-height: 1; font-weight: 600; font-stretch: 85%; font-variant-numeric: tabular-nums; }
+#rows i { font-style: normal; color: var(--board-soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#waiting h2 { font-size: 34px; margin-bottom: 10px; }
+#waiting p { max-width: 44ch; color: var(--board-soft); margin-bottom: 8px; }
+#waiting button { margin-top: 12px; }
+
+#car { display: grid; grid-template-columns: 1fr 1fr; gap: 32px; align-content: start; }
+#tyres { display: grid; grid-template-columns: 1fr 1fr; gap: 16px 20px; margin-top: 12px; }
+.tyre .bar { height: 10px; border-radius: 5px; background: var(--track); overflow: hidden; margin: 5px 0 3px; }
+.tyre .bar div { height: 100%; background: var(--good); }
+.tyre.warn .bar div { background: #d99a00; } .tyre.box .bar div { background: var(--alert); }
+.tyre b { font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.tyre > div:last-child { display: flex; justify-content: space-between; align-items: baseline; }
+.tyre small { font-size: 15px; color: var(--muted); }
+dl { display: grid; grid-template-columns: auto 1fr; gap: 9px 18px; margin-top: 12px; }
+dt { color: var(--muted); } dd { text-align: right; font-variant-numeric: tabular-nums; }
+.bad { color: var(--alert); font-weight: 600; } .ok { color: var(--good); font-weight: 600; }
+
+/* Radio */
+#radio { display: grid; grid-template-rows: auto 1fr auto; gap: 12px; min-height: 0; }
+#log { overflow-y: auto; min-height: 0; display: flex; flex-direction: column; gap: 14px; padding-right: 8px; }
+#log > :first-child { margin-top: auto; }
+#log p { max-width: 46ch; font-size: 18px; overflow-wrap: anywhere; }
+#log .driver { align-self: flex-end; background: var(--board); color: var(--chalk); padding: 9px 15px; border-radius: 14px 14px 3px 14px; font-size: 16px; }
+#log .latest { font-size: 24px; line-height: 1.3; font-weight: 600; }
+#ask-form { display: grid; grid-template-columns: 1fr auto; gap: 10px; }
+#ask { background: var(--field); border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; min-width: 0; }
+#talk { background: var(--board); color: var(--chalk); border: 0; border-radius: 8px; padding: 12px 20px; font-weight: 600; min-width: 172px; user-select: none; }
+#talk.on { background: var(--marker); color: #14212e; }
+
+/* Review */
+#review { grid-template-rows: auto 1fr; gap: 18px; }
+#review-top { display: flex; align-items: end; gap: 14px 40px; flex-wrap: wrap; }
+select { background: var(--field); border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; min-width: 0; }
+.stat span { display: block; color: var(--muted); font-size: 15px; }
+.stat b { font-size: 26px; line-height: 1.15; font-weight: 600; }
+#review-body { display: grid; grid-template-columns: 218px minmax(0, 1.15fr) minmax(280px, 1fr); gap: 32px; min-height: 0; }
+#review-body > div { min-height: 0; overflow-y: auto; }
+#laps { display: grid; gap: 2px; margin-top: 10px; padding-right: 8px; }
+#laps button { display: grid; grid-template-columns: 1fr auto; gap: 1px 10px; text-align: left; background: none; border: 0; border-radius: 6px; padding: 7px 10px; }
+#laps button:hover { background: var(--field); }
+#laps button[aria-pressed=true] { background: var(--board); color: var(--chalk); }
+#laps b { font-weight: 600; font-variant-numeric: tabular-nums; }
+#laps small { font-size: 14px; color: var(--muted); grid-column: 1 / -1; }
+#laps [aria-pressed=true] small { color: var(--board-soft); }
+#laps i { grid-column: 1 / -1; height: 5px; border-radius: 0 3px 3px 0; background: var(--same); margin: 3px 0 2px; min-width: 2px; }
+#laps [aria-pressed=true] i { background: var(--board-soft); }
+#charts { display: grid; grid-template-rows: minmax(210px, 1fr) auto; gap: 14px; padding-right: 4px; }
+#map { width: 100%; height: 100%; min-height: 0; display: block; }
+#map path { fill: none; stroke-width: 9; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+#map path.hit { stroke: transparent; stroke-width: 26; cursor: pointer; }
+#map .on { stroke-width: 15; }
+#map text { font-size: 15px; font-weight: 600; fill: var(--ink); text-anchor: middle; dominant-baseline: central; pointer-events: none; }
+#map text.quiet { fill: var(--muted); font-weight: 400; }
+#map .start { stroke: var(--ink); stroke-width: 3; }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 18px; font-size: 14px; color: var(--muted); }
+.legend span::before { content: ""; display: inline-block; width: 16px; height: var(--thick, 8px); border-radius: 2px; background: var(--c); margin-right: 7px; vertical-align: middle; }
+#speed-box { position: relative; }
+#speed { width: 100%; height: 170px; display: block; margin-top: 6px; touch-action: none; }
+#speed path { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+#speed text { font-size: 13px; fill: var(--muted); font-variant-numeric: tabular-nums; }
+#speed .grid { stroke: var(--line); stroke-width: 1; }
+#speed rect { fill: var(--track); opacity: .55; }
+#tip { position: absolute; top: 26px; pointer-events: none; background: var(--field); border: 1px solid var(--line); border-radius: 6px; padding: 7px 10px; font-size: 14px; white-space: nowrap; display: grid; gap: 2px; }
+#tip b { font-weight: 600; font-variant-numeric: tabular-nums; margin-right: 6px; }
+#tip span { color: var(--muted); }
+#corners { padding-right: 8px; display: grid; gap: 22px; align-content: start; }
+.corner { width: 100%; display: grid; grid-template-columns: 34px 1fr auto; gap: 0 12px; align-items: baseline; padding: 10px 8px; border: 0; border-bottom: 1px solid var(--line); background: none; text-align: left; }
+.corner:hover, .corner.on { background: var(--field); }
+.corner em { font-style: normal; font-weight: 600; font-size: 22px; line-height: 1; padding-left: 9px; border-left: 5px solid var(--c); }
+.corner small { display: block; font-size: 14px; color: var(--muted); }
+.corner b { font-weight: 600; font-size: 18px; font-variant-numeric: tabular-nums; }
+
+/* Setup */
+#setup > div { min-height: 0; overflow-y: auto; padding-right: 10px; display: grid; gap: 28px; align-content: start; }
+.trait { margin-top: 14px; }
+.trait .scale { height: 6px; border-radius: 3px; background: var(--track); position: relative; margin: 11px 8px; }
+.trait .scale div { --dot: light-dark(var(--board), var(--board-soft)); position: absolute; top: 50%; width: 18px; height: 18px; margin: -9px 0 0 -9px; border-radius: 50%; background: var(--dot); border: 3px solid var(--ground); outline: 2px solid var(--dot); }
+.ends { display: flex; justify-content: space-between; color: var(--muted); font-size: 15px; }
+#setup ul { padding: 0; list-style: none; display: grid; gap: 12px; margin-top: 10px; }
+#setup li, #setup p { max-width: 58ch; }
+#changes-note { margin-top: 12px; }
+#changes:empty { display: none; }
+.change { display: grid; grid-template-columns: 1fr auto; gap: 2px 16px; padding: 14px 18px; background: var(--board); color: var(--chalk); border-radius: 10px; }
+.change b { font-size: 26px; line-height: 1.1; color: var(--marker); font-weight: 600; font-variant-numeric: tabular-nums; grid-row: span 2; align-self: center; white-space: nowrap; }
+.change span { color: var(--board-soft); }
+table { width: 100%; border-collapse: collapse; margin-top: 8px; }
+td { padding: 6px 0; border-bottom: 1px solid var(--line); } td:last-child { text-align: right; font-variant-numeric: tabular-nums; }
+tr.new td { font-weight: 600; } tr.new td:last-child { color: var(--good); }
+
+/* Settings */
+dialog { margin: auto; width: min(760px, 94vw); max-height: 92vh; border: 0; border-radius: 14px; padding: 0; background: var(--ground); color: var(--ink); box-shadow: 0 24px 80px rgb(8 20 32 / .45); }
+dialog[open] { display: grid; grid-template-rows: auto 1fr auto; }
+dialog::backdrop { background: rgb(8 20 32 / .5); }
+#settings-title { font-size: 26px; padding: 24px 28px 12px; }
+#settings-body { overflow-y: auto; padding: 4px 28px 20px; display: grid; gap: 30px; }
+#settings-body:focus-visible { outline: none; }
+#settings h3 { font-size: 18px; font-weight: 600; margin-bottom: 4px; }
+.field { display: grid; grid-template-columns: 170px 1fr auto; gap: 14px; align-items: center; min-height: 40px; margin-top: 8px; }
+.field > :nth-child(2):last-child { grid-column: 2 / -1; }
+.field input[type=range] { accent-color: var(--won); width: 100%; }
+.field output { min-width: 52px; text-align: right; font-variant-numeric: tabular-nums; }
+.note { color: var(--muted); font-size: 15px; margin-top: 6px; max-width: 68ch; }
+#topics { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 24px; margin: 12px 0 8px; }
+.end { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 16px 28px 22px; border-top: 1px solid var(--line); }
+@media (prefers-reduced-motion: no-preference) { #map path, .corner { transition: stroke-width .12s, background .12s; } }
+</style>
+</head>
+<body>
+<section id="login" hidden>
+  <div class="panel">
+    <h1 id="login-title">Who's driving?</h1>
+    <div id="driver-list"></div>
+    <button class="link" id="new-driver">Add a driver</button>
+    <form id="login-form" hidden>
+      <label id="name-row">Driver name<input id="login-name" autocomplete="off" maxlength="40"></label>
+      <label>Password<input id="login-password" type="password" autocomplete="off" maxlength="200"></label>
+      <label class="tick"><input type="checkbox" id="login-stay" checked>Stay signed in on this PC</label>
+      <p id="login-error" role="alert"></p>
+      <div class="actions"><button type="button" class="link" id="login-back">Back</button><button class="key" id="login-go">Sign in</button></div>
+    </form>
+  </div>
+  <div class="notices" role="status"></div>
+</section>
+
+<div id="app" hidden>
+<header>
+  <nav role="tablist">
+    <button role="tab" id="tab-race" aria-controls="race" aria-selected="true">Race</button>
+    <button role="tab" id="tab-review" aria-controls="review" aria-selected="false">Review</button>
+    <button role="tab" id="tab-setup" aria-controls="setup" aria-selected="false">Driving and setup</button>
+  </nav>
+  <span id="link">Starting</span>
+  <button class="plain" id="stop-demo" hidden>Stop demo</button>
+  <button class="plain" id="open-settings">Settings</button>
+</header>
+<div class="notices" role="status"></div>
+<main>
+  <section class="view" id="race" role="tabpanel" aria-labelledby="tab-race">
+    <div class="left">
+      <div id="board">
+        <div id="flag" hidden></div>
+        <div id="waiting">
+          <h2>Ready when you are</h2>
+          <p id="wait-game"></p>
+          <p id="wait-udp">In F1, UDP Telemetry has to be on in Telemetry Settings.</p>
+          <button class="key" id="start-demo">Play a demo race</button>
+        </div>
+        <div id="numbers" hidden>
+          <div id="position"></div>
+          <div id="rows">
+            <div><span>Lap</span><b id="lap"></b><i id="laps-total"></i></div>
+            <div id="ahead-row"><span>Ahead</span><b id="ahead"></b><i id="ahead-name"></i></div>
+            <div id="behind-row"><span>Behind</span><b id="behind"></b><i id="behind-name"></i></div>
+          </div>
+        </div>
+      </div>
+      <div id="car" hidden>
+        <div><h2>Tyre wear</h2><div id="tyres"></div></div>
+        <div><h2>Car</h2><dl id="facts"></dl></div>
+      </div>
+    </div>
+    <div id="radio">
+      <h2>Radio</h2>
+      <div id="log" role="log" tabindex="0" aria-label="Radio messages"></div>
+      <form id="ask-form">
+        <input id="ask" autocomplete="off" maxlength="500" placeholder="Ask your engineer" aria-label="Ask your engineer">
+        <button type="button" id="talk">Hold to talk</button>
+      </form>
+    </div>
+  </section>
+
+  <section class="view" id="review" role="tabpanel" aria-labelledby="tab-review" hidden>
+    <div id="no-review">
+      <h2>No laps to look at yet</h2>
+      <p class="muted">Finish a lap in F1 or Assetto Corsa and it shows up here. You can also play a demo race from the Race tab.</p>
+    </div>
+    <div id="review-top">
+      <select id="session" aria-label="Session"></select>
+      <div class="stat"><span>Best lap</span><b id="stat-best"></b></div>
+      <div class="stat"><span>Typical lap</span><b id="stat-typical"></b></div>
+      <div class="stat" title="Your fastest time through every corner, added up"><span>Best corners together</span><b id="stat-ideal"></b></div>
+      <div class="stat" id="stat-places-box"><span>Start to finish</span><b id="stat-places"></b></div>
+    </div>
+    <div id="review-body">
+      <div><h2>Laps</h2><div id="laps"></div></div>
+      <div id="charts">
+        <svg id="map" role="img" aria-label="Track map, coloured by time lost and gained"></svg>
+        <div>
+          <div class="legend" id="map-legend">
+            <span style="--c:var(--lost)">Lost 0.1 s or more</span><span style="--c:var(--lost-little)">Lost a little</span>
+            <span style="--c:var(--same)">Same</span><span style="--c:var(--won-little)">Gained a little</span><span style="--c:var(--won)">Gained 0.1 s or more</span>
+          </div>
+          <div id="speed-box">
+            <h2 style="margin-top:14px">Speed</h2>
+            <svg id="speed" tabindex="0" role="img" aria-label="Speed around the lap. Use the left and right arrow keys to read values."></svg>
+            <div id="tip" hidden></div>
+            <div class="legend" style="--thick:3px"><span style="--c:var(--ink)" id="key-mine"></span><span style="--c:var(--other)" id="key-other"></span></div>
+          </div>
+        </div>
+      </div>
+      <div id="corners"></div>
+    </div>
+  </section>
+
+  <section class="view" id="setup" role="tabpanel" aria-labelledby="tab-setup" hidden>
+    <div>
+      <section><h2>How you drive</h2><div id="traits"></div></section>
+      <section id="balance-box"><h2>How the car feels</h2><dl id="balance"></dl></section>
+      <section id="tips-box"><h2>Where you can find time</h2><ul id="tips"></ul></section>
+    </div>
+    <div>
+      <section><h2 id="changes-title">Setup changes</h2><p id="verdict"></p><ul id="changes"></ul><p id="changes-note" class="muted"></p></section>
+      <section id="sheet-box"><h2>Full setup</h2><table><tbody id="sheet"></tbody></table></section>
+    </div>
+  </section>
+</main>
+</div>
+
+<dialog id="settings" aria-labelledby="settings-title">
+  <h2 id="settings-title">Settings</h2>
+  <div id="settings-body" tabindex="-1">
+    <section><h3>Game</h3>
+      <div class="field"><label for="s-game">Listen to</label><select id="s-game" data-set="game">
+        <option value="auto">Whichever game is running</option><option value="f1">F1 24 or F1 25</option><option value="ac">Assetto Corsa</option></select></div>
+      <div class="field"><label for="s-units">Units</label><select id="s-units" data-set="units">
+        <option value="metric">km/h and °C</option><option value="imperial">mph and °F</option></select></div>
+    </section>
+    <section><h3>Voice</h3>
+      <div class="field"><label for="s-language">Language</label><select id="s-language" data-set="language"></select></div>
+      <div class="field"><label for="s-voice">Voice</label><select id="s-voice" data-set="voice.name"></select><button class="plain" id="preview">Listen</button></div>
+      <div class="field"><label for="s-volume">Volume</label><input type="range" id="s-volume" data-set="voice.volume" min="0" max="1" step="0.05"><output id="volume-out"></output></div>
+      <div class="field"><label for="s-speed">Speaking speed</label><input type="range" id="s-speed" data-set="voice.speed" min="0.7" max="1.5" step="0.05"><output id="speed-out"></output></div>
+      <div class="field"><label for="s-output">Speaker</label><select id="s-output" data-set="voice.output"></select></div>
+      <p class="note" id="language-note"></p>
+    </section>
+    <section><h3>Talking to your engineer</h3>
+      <div class="field"><span>Talk button</span><b id="talk-name"></b><button class="plain" id="learn">Change</button></div>
+      <div class="field"><label for="s-input">Microphone</label><select id="s-input" data-set="voice.input"></select></div>
+      <label class="tick" style="margin-top:12px"><input type="checkbox" data-set="claude">Let Claude answer my questions</label>
+      <p class="note" id="claude-note"></p>
+    </section>
+    <section><h3>What your engineer tells you</h3>
+      <div id="topics"></div>
+      <div class="field"><label for="s-coaching">Coaching</label><select id="s-coaching" data-set="coaching" data-number>
+        <option value="0">Off</option><option value="1">1 corner a lap</option><option value="2">Up to 2 corners a lap</option><option value="4">Up to 4 corners a lap</option></select></div>
+      <p class="note">Tips on braking, throttle and corner speed, just before the corner. They start after two clean laps.</p>
+      <div class="field"><label for="s-every">Lap times</label><select id="s-every" data-set="lap_report_every" data-number>
+        <option value="1">Every lap</option><option value="2">Every 2 laps</option><option value="3">Every 3 laps</option><option value="5">Every 5 laps</option><option value="10">Every 10 laps</option></select></div>
+    </section>
+    <section><h3>Tyre calls</h3>
+      <div class="field"><label for="w1">F1, warn me at</label><input type="range" id="w1" data-set="tyre_wear.f1.warn" min="10" max="95" step="5"><output></output></div>
+      <div class="field"><label for="w2">F1, box at</label><input type="range" id="w2" data-set="tyre_wear.f1.box" min="15" max="100" step="5"><output></output></div>
+      <div class="field"><label for="w3">Assetto, warn me at</label><input type="range" id="w3" data-set="tyre_wear.assetto_corsa.warn" min="1" max="50" step="1"><output></output></div>
+      <div class="field"><label for="w4">Assetto, box at</label><input type="range" id="w4" data-set="tyre_wear.assetto_corsa.box" min="2" max="60" step="1"><output></output></div>
+      <p class="note">Percent worn. Assetto Corsa cars wear very differently, so change these to fit your car.</p>
+    </section>
+    <section><h3>App</h3>
+      <div class="field"><label for="s-look">Look</label><select id="s-look" data-set="look">
+        <option value="auto">Same as Windows</option><option value="light">Light</option><option value="dark">Dark</option></select></div>
+    </section>
+  </div>
+  <div class="end"><span>Driving as <b id="who"></b> <button class="link" id="sign-out" style="margin-left:12px">Sign out</button></span><button class="key" id="close-settings">Done</button></div>
+</dialog>
+
+<script>
+const $ = id => document.getElementById(id);
+const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
+const svg = (tag, attrs, text) => { const e = document.createElementNS("http://www.w3.org/2000/svg", tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (text != null) e.textContent = text; return e; };
+const put = (id, text) => { if ($(id).textContent !== text) $(id).textContent = text; };
+const option = (value, name) => { const o = el("option", name); o.value = value; return o; };
+let api, driver, view = "race", seen = 0, styleShown = "", talkName = "", units = "metric";
+
+/* ---- login */
+let drivers = [], picked = null;
+
+async function showLogin() {
+  drivers = await api.drivers();
+  $("login").hidden = false; $("app").hidden = true;
+  if ($("settings").open) $("settings").close();
+  if (drivers.length) loginList(); else loginForm(null);
+}
+function loginList() {
+  $("login-title").textContent = "Who's driving?";
+  $("login-form").hidden = true; $("driver-list").hidden = $("new-driver").hidden = false;
+  $("driver-list").replaceChildren(...drivers.map(d => { const b = el("button", d.name); b.onclick = () => loginForm(d); return b; }));
+}
+function loginForm(d) {
+  picked = d;
+  $("login-title").textContent = d ? d.name : drivers.length ? "New driver" : "Welcome, driver";
+  $("driver-list").hidden = $("new-driver").hidden = true; $("login-form").hidden = false;
+  $("name-row").hidden = !!d; $("login-back").hidden = !drivers.length;
+  $("login-go").textContent = d ? "Sign in" : "Start driving";
+  $("login-name").value = $("login-password").value = $("login-error").textContent = "";
+  $(d ? "login-password" : "login-name").focus();
+}
+async function submitLogin(e) {
+  e.preventDefault();
+  $("login-go").disabled = true;
+  const pass = $("login-password").value, stay = $("login-stay").checked;
+  const error = picked ? await api.sign_in(picked.id, pass, stay) : await api.create_driver($("login-name").value, pass, stay);
+  $("login-go").disabled = false; $("login-error").textContent = error;
+  if (error) $(picked || $("login-name").value.trim() ? "login-password" : "login-name").focus();
+  else $("login-password").value = "";
+}
+
+/* ---- race */
+function facts(target, rows) {
+  target.replaceChildren(...rows.flatMap(([name, value, cls]) => [el("dt", name), el("dd", value, cls)]));
+}
+
+function showRace(s) {
+  const r = s.race;
+  $("waiting").hidden = !!r; $("numbers").hidden = $("car").hidden = !r;
+  $("flag").hidden = !(r && r.flag); $("board").classList.toggle("flagged", !!(r && r.flag));
+  if (!r) {
+    put("wait-game", `Start ${{auto: "F1 or Assetto Corsa", f1: "F1", ac: "Assetto Corsa"}[s.game]} and get out on track. I'll pick you up on my own.`);
+    $("wait-udp").hidden = s.game === "ac";
+    return;
+  }
+  put("flag", r.flag);
+  put("position", r.position ? "P" + r.position : "–");
+  put("lap", String(r.lap)); put("laps-total", r.total_laps ? "of " + r.total_laps : r.session);
+  for (const side of ["ahead", "behind"]) {
+    $(side + "-row").hidden = r[side] == null;
+    if (r[side] != null) { put(side, r[side].toFixed(1)); put(side + "-name", r[side + "_name"]); }
+  }
+  $("tyres").replaceChildren(...["Front left", "Front right", "Rear left", "Rear right"].map((name, i) => {
+    const worn = r.wear[i], t = el("div", null, "tyre" + (worn >= r.box ? " box" : worn >= r.warn ? " warn" : ""));
+    const bar = el("div", null, "bar"), fill = el("div");
+    fill.style.width = Math.max(0, 100 - 100 * worn / r.box) + "%";
+    bar.append(fill);
+    const numbers = el("div");
+    numbers.append(el("b", worn.toFixed(r.box < 20 ? 1 : 0) + "%"), el("small", r.temp[i] + (units === "imperial" ? "°F" : "°C")));
+    t.append(el("div", name, "muted"), bar, numbers);
+    return t;
+  }));
+  const p = r.plan, rows = [];
+  if (r.last) rows.push(["Last lap", r.last]);
+  if (r.best) rows.push(["Best lap", r.best]);
+  rows.push(["Fuel", p.laps_of_fuel != null ? p.laps_of_fuel.toFixed(1) + " laps" : r.fuel + " " + r.fuel_unit]);
+  if (p.fuel_margin_laps != null) rows.push(["At the finish", (p.fuel_margin_laps >= 0 ? "+" : "−") + Math.abs(p.fuel_margin_laps).toFixed(1) + " laps", p.fuel_margin_laps < 0 ? "bad" : "ok"]);
+  if (r.tyre) rows.push(["Tyre", r.tyre + (r.tyre_age ? `, ${r.tyre_age} laps old` : ""), "cap"]);
+  rows.push(["Damage", r.damage.length ? r.damage.join(", ") : "None", r.damage.length ? "bad cap" : ""]);
+  if (r.weather) rows.push(["Weather", r.rain != null ? `Rain in ${r.rain} min` : r.weather, "cap"]);
+  facts($("facts"), rows);
+}
+
+function showRadio(messages) {
+  if (!messages.length) return;
+  const log = $("log"), atEnd = log.scrollHeight - log.scrollTop - log.clientHeight < 60;
+  $("quiet")?.remove();
+  for (const m of messages) {
+    seen = Math.max(seen, m.id);
+    if (m.who === "engineer") log.querySelector(".latest")?.classList.remove("latest");
+    log.append(el("p", m.text, m.who === "engineer" ? "latest" : "driver"));
+  }
+  while (log.children.length > 200) log.firstChild.remove();
+  if (atEnd) log.scrollTop = log.scrollHeight;
+}
+
+/* ---- review */
+let reviewShown = "", current = null, choice = "race", shown = null;
+const clock = ms => { const s = Math.round(ms) / 1000, m = Math.floor(s / 60); return m ? m + ":" + (s - 60 * m).toFixed(3).padStart(6, "0") : s.toFixed(3); };
+const signed = s => (s > 0 ? "+" : s < 0 ? "−" : "") + Math.abs(s).toFixed(2) + " s";
+const colour = d => d >= .1 ? "--lost" : d >= .02 ? "--lost-little" : d > -.02 ? "--same" : d > -.1 ? "--won-little" : "--won";
+
+async function loadReviews(follow) {
+  const list = await api.reviews();
+  $("no-review").hidden = !!list.length; $("review-top").hidden = $("review-body").hidden = !list.length;
+  if (!list.length) return;
+  $("session").replaceChildren(...list.map(([id, name]) => option(id, name)));
+  if (follow || !list.some(([id]) => id === current)) { if (current !== (follow || list[0][0])) choice = "race"; current = follow || list[0][0]; }
+  $("session").value = current;
+  await loadReview();
+}
+async function loadReview() {
+  const r = await api.review(current, choice);
+  if (r) { shown = r; choice = r.choice; drawReview(r); }
+}
+function drawReview(r) {
+  put("stat-best", r.best ? clock(r.best.ms) : "–"); put("stat-typical", r.typical_ms ? clock(r.typical_ms) : "–");
+  put("stat-ideal", r.ideal_ms ? clock(r.ideal_ms) : "–");
+  $("stat-places-box").hidden = !r.positions; if (r.positions) put("stat-places", `P${r.positions[0]} to P${r.positions[1]}`);
+  const gaps = r.laps.filter(l => !l.note && r.best).map(l => l.ms - r.best.ms), most = Math.max(1, ...gaps.filter(g => g < 6000));
+  const row = (id, name, time, note, gap) => {
+    const b = el("button"); b.setAttribute("aria-pressed", String(id) === String(choice));
+    b.append(el("span", name), el("b", time));
+    if (gap != null) { const bar = el("i"); bar.style.width = Math.min(100, 100 * gap / most) + "%"; b.append(bar); }
+    if (note) b.append(el("small", note));
+    b.onclick = () => { choice = id; loadReview(); };
+    return b;
+  };
+  $("laps").replaceChildren(row("race", "All laps", "", "On average"), ...r.laps.map(l => {
+    const gap = r.best ? l.ms - r.best.ms : null, best = r.best && l.lap === r.best.lap;
+    return row(l.lap, "Lap " + l.lap, clock(l.ms), l.note ? l.note[0].toUpperCase() + l.note.slice(1) : best ? "Best lap" : gap != null ? signed(gap / 1000) : "", l.note || best ? null : gap);
+  }));
+  drawMap(r); drawSpeed(r); drawCorners(r);
+}
+function light(corner) {
+  for (const e of document.querySelectorAll("[data-corner]")) e.classList.toggle("on", corner != null && e.dataset.corner == corner);
+  for (const e of document.querySelectorAll("#speed rect")) e.setAttribute("visibility", corner != null && e.dataset.band == corner ? "visible" : "hidden");
+}
+function hoverable(e, corner) {
+  e.onpointerenter = e.onfocus = () => light(corner); e.onpointerleave = e.onblur = () => light(null);
+  return e;
+}
+function drawMap(r) {
+  const map = $("map"), pts = r.map; map.replaceChildren();
+  map.style.display = $("map-legend").style.display = pts.length ? "" : "none";
+  if (!pts.length) return;
+  const w = map.clientWidth || 400, h = map.clientHeight || 260, pad = 34;
+  const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]), [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+  // Turn the track on its side when that fills the space better.
+  const turn = (x1 - x0 > y1 - y0) !== (w > h), bw = turn ? y1 - y0 : x1 - x0, bh = turn ? x1 - x0 : y1 - y0;
+  const k = Math.min((w - 2 * pad) / bw, (h - 2 * pad) / bh);
+  const at = pts.map(([x, y]) => { const [a, b] = turn ? [y1 - y, x - x0] : [x - x0, y - y0]; return [(w - bw * k) / 2 + a * k, (h - bh * k) / 2 + b * k]; });
+  const line = (a, b) => "M" + at.slice(a, b + 1).map(p => p[0].toFixed(1) + " " + p[1].toFixed(1)).join("L");
+  map.setAttribute("viewBox", `0 0 ${w} ${h}`);
+  if (!r.sections.length) map.append(svg("path", {d: line(0, at.length - 1), style: "stroke:var(--same)"}));
+  for (const s of r.sections) map.append(svg("path", {d: line(s.from + 2, s.to - 2), "data-corner": s.corner, style: `stroke:var(${colour(s.delta)})`}));
+  const [sx, sy] = at[0], [tx, ty] = at[3], n = Math.hypot(tx - sx, ty - sy) || 1, ox = -(ty - sy) / n * 11, oy = (tx - sx) / n * 11;
+  map.append(svg("line", {class: "start", x1: sx - ox, y1: sy - oy, x2: sx + ox, y2: sy + oy}));
+  for (const s of r.sections) {
+    // Put the number on the outside of the bend, away from where the track curls.
+    const c = at[s.at], a = at[Math.max(0, s.at - 9)], b = at[Math.min(at.length - 1, s.at + 9)];
+    let dx = c[0] - (a[0] + b[0]) / 2, dy = c[1] - (a[1] + b[1]) / 2, len = Math.hypot(dx, dy);
+    if (len < .5) { dx = b[1] - a[1]; dy = a[0] - b[0]; len = Math.hypot(dx, dy) || 1; }
+    map.append(svg("text", {x: c[0] + 20 * dx / len, y: c[1] + 20 * dy / len, class: Math.abs(s.delta) < .02 ? "quiet" : ""}, s.corner));
+    map.append(hoverable(svg("path", {d: line(s.from, s.to), class: "hit"}), s.corner));
+  }
+}
+const KMH = v => units === "imperial" ? v * .621 : v;
+function drawSpeed(r) {
+  const box = $("speed"); box.replaceChildren(); $("speed-box").hidden = !r.speed; $("tip").hidden = true;
+  if (!r.speed) return;
+  const w = box.clientWidth || 400, h = 170, left = 34, top = 8, bottom = 24, {mine, other, delta} = r.speed, n = mine.length - 1;
+  const high = Math.ceil(KMH(Math.max(...mine, ...other)) / 100) * 100;
+  const x = i => left + (w - left - 4) * i / n, y = v => top + (h - top - bottom) * (1 - KMH(v) / high);
+  box.setAttribute("viewBox", `0 0 ${w} ${h}`);
+  for (const s of r.sections) box.append(svg("rect", {x: x(s.from), y: top, width: x(s.to) - x(s.from), height: h - top - bottom, "data-band": s.corner, visibility: "hidden"}));
+  for (let v = 0; v <= high; v += 100) {
+    const yy = top + (h - top - bottom) * (1 - v / high);
+    box.append(svg("line", {class: "grid", x1: left, x2: w, y1: yy, y2: yy}), svg("text", {x: left - 6, y: yy + 4, "text-anchor": "end"}, v));
+  }
+  const gap = (w - left) / Math.max(1, r.sections.length);
+  if (gap > 14) for (const s of r.sections) box.append(svg("text", {x: x(s.at), y: h - 6, "text-anchor": "middle"}, s.corner));
+  const line = v => "M" + v.map((p, i) => x(i).toFixed(1) + " " + y(p).toFixed(1)).join("L");
+  box.append(svg("path", {d: line(other), style: "stroke:var(--other)"}), svg("path", {d: line(mine), style: "stroke:var(--ink)"}));
+  const hair = svg("line", {class: "grid", y1: top, y2: h - bottom, visibility: "hidden", style: "stroke:var(--muted)"}); box.append(hair);
+  const race = r.choice === "race", isBest = !race && r.best && String(r.best.lap) === String(r.choice);
+  const names = [race ? "Your average" : "Lap " + r.choice, isBest ? "Average of your other laps" : `Best lap, lap ${r.best.lap}`];
+  put("key-mine", names[0]); put("key-other", names[1]);
+  let spot = -1;
+  const read = i => {
+    spot = Math.max(0, Math.min(n, i));
+    hair.setAttribute("x1", x(spot)); hair.setAttribute("x2", x(spot)); hair.setAttribute("visibility", "visible");
+    const unit = units === "imperial" ? " mph" : " km/h", tip = $("tip");
+    tip.replaceChildren(...[[Math.round(KMH(mine[spot])) + unit, names[0]], [Math.round(KMH(other[spot])) + unit, names[1]], [signed(delta[spot]), "so far this lap"]]
+      .map(([v, name]) => { const d = el("div"); d.append(el("b", v), el("span", name)); return d; }));
+    tip.hidden = false; tip.style.left = Math.min(w - tip.offsetWidth, Math.max(0, x(spot) + (x(spot) > w / 2 ? -tip.offsetWidth - 12 : 12))) + "px";
+    light(r.sections.find(s => spot >= s.from && spot <= s.to)?.corner);
+  };
+  const leave = () => { hair.setAttribute("visibility", "hidden"); $("tip").hidden = true; light(null); };
+  box.onpointermove = e => read(Math.round((e.clientX - box.getBoundingClientRect().left - left) / (w - left - 4) * n));
+  box.onpointerleave = box.onblur = leave;
+  box.onkeydown = e => { const step = {ArrowLeft: -5, ArrowRight: 5}[e.key]; if (step) { e.preventDefault(); read((spot < 0 ? 0 : spot) + step); } };
+}
+function drawCorners(r) {
+  const groups = [["Where you lost time", s => s.delta >= .02, (a, b) => b.delta - a.delta], ["Where you gained time", s => s.delta <= -.02, (a, b) => a.delta - b.delta]];
+  const parts = [], total = r.sections.reduce((t, s) => t + s.delta, 0);
+  if (!r.sections.length) {
+    parts.push(el("p", r.best ? "Do one more clean lap and I can compare your corners." : "None of these laps count yet. Laps with a pit stop, a safety car or a track limits warning are left out.", "muted"));
+  } else {
+    const intro = el("div"); intro.append(el("p", `Compared with ${r.against}.` + (r.choice === "race" ? " Times are per lap." : ` ${signed(total)} in total.`) + " Corner numbers are the ones on the map.", "muted"));
+    parts.push(intro);
+    for (const [name, test, order] of groups) {
+      const rows = r.sections.filter(test).sort(order), box = el("section");
+      box.append(el("h2", name));
+      if (!rows.length) box.append(el("p", name.includes("lost") ? "Nowhere. Nice and tidy." : "Nowhere this time.", "muted"));
+      for (const s of rows) {
+        const b = hoverable(el("button", null, "corner"), s.corner); b.dataset.corner = s.corner; b.style.setProperty("--c", `var(${colour(s.delta)})`);
+        const label = el("em", s.corner); label.setAttribute("aria-label", "Corner " + s.corner);
+        const why = el("span", s.why || (s.delta >= .1 ? "Slower all the way through" : s.delta > 0 ? "Small losses all the way through" : "Better all the way through"));
+        if (s.often) why.append(el("small", "On " + s.often));
+        b.append(label, why, el("b", signed(s.delta)));
+        box.append(b);
+      }
+      parts.push(box);
+    }
+    const same = r.sections.filter(s => Math.abs(s.delta) < .02).map(s => s.corner);
+    if (same.length) parts.push(el("p", `No difference in corner${same.length > 1 ? "s" : ""} ${same.join(", ")}.`, "muted"));
+  }
+  $("corners").replaceChildren(...parts);
+}
+
+/* ---- driving and setup */
+function showStyle(d) {
+  const now = JSON.stringify(d);
+  if (now === styleShown) return;
+  styleShown = now;
+  $("traits").replaceChildren(...(d.traits.length ? d.traits.map(t => {
+    const box = el("div", null, "trait"), scale = el("div", null, "scale"), dot = el("div"), ends = el("div", null, "ends");
+    dot.style.left = 100 * t.value + "%"; scale.append(dot);
+    ends.append(el("span", t.low), el("span", t.high));
+    box.append(el("div", t.name), scale, ends);
+    return box;
+  }) : [el("p", "Drive a few clean laps in F1 and I'll show you what I see.", "muted")]));
+  $("balance-box").hidden = !d.balance.length;
+  facts($("balance"), d.balance.map(b => [b.phase, b.text, b.text === "Balanced" ? "ok" : "bad"]));
+  $("tips-box").hidden = !d.traits.length;
+  $("tips").replaceChildren(...(d.tips.length ? d.tips : ["Your braking and throttle look tidy. Setup is the next step."]).map(t => el("li", t)));
+  put("changes-title", d.track ? "Setup changes for " + d.track : "Setup changes");
+  $("verdict").hidden = !d.verdict; put("verdict", d.verdict);
+  const left = d.needed - d.laps, unit = u => u || "";
+  $("changes").replaceChildren(...d.changes.map(c => {
+    const li = el("li", null, "change");
+    li.append(el("div", c.name), el("b", `${c.from} to ${c.to}${unit(c.unit)}`), el("span", c.why));
+    return li;
+  }));
+  put("changes-note", d.changes.length ? "Enter these in the game's setup screen, then do a few laps. I'll tell you if they made you faster."
+    : left > 0 ? `${d.laps} of ${d.needed} clean laps done with this setup. Practice or time trial works best.`
+    : "This setup suits how you drive. I'd leave it alone.");
+  $("sheet-box").hidden = !d.sheet.length;
+  $("sheet").replaceChildren(...d.sheet.map(row => {
+    const tr = el("tr", null, row.new != null ? "new" : "");
+    tr.append(el("td", row.name), el("td", row.new != null ? `${row.value} to ${row.new}${unit(row.unit)}` : `${row.value}${unit(row.unit)}`));
+    return tr;
+  }));
+}
+
+/* ---- live loop */
+async function poll() {
+  try {
+    const s = await api.state(seen);
+    for (const box of document.querySelectorAll(".notices")) if (box.dataset.text !== s.notices.join("\n")) {
+      box.dataset.text = s.notices.join("\n"); box.replaceChildren(...s.notices.map(n => el("p", n)));
+    }
+    if (s.driver !== driver) {
+      driver = s.driver;
+      if (driver) {
+        $("login").hidden = true; $("app").hidden = false;
+        const quiet = el("p", 'Nothing said yet. Ask me something, like "how\'s my fuel?"', "muted"); quiet.id = "quiet";
+        $("log").replaceChildren(quiet); styleShown = reviewShown = ""; current = null; choice = "race"; pick("race");
+      } else { document.documentElement.removeAttribute("data-look"); await showLogin(); }
+    }
+    if (driver) {
+      if (units !== s.units) { units = s.units; reviewShown = ""; }
+      document.documentElement.dataset.look = s.look;
+      showRace(s); showRadio(s.radio); showStyle(s.style);
+      const r = s.race, where = r ? `${r.game}, ${r.track}` : "";
+      put("link", s.demo ? "Demo race" : s.live ? "Connected to " + where : r ? "Paused, " + where : "No game yet");
+      $("stop-demo").hidden = !s.demo; $("start-demo").hidden = !s.can_demo;
+      $("talk").classList.toggle("on", s.listening);
+      talkName = s.talk;
+      put("talk", s.listening ? "Listening" : `Hold ${talkName} to talk`);
+      const now = JSON.stringify(s.review);
+      if (view === "review" && now !== reviewShown) {
+        const before = reviewShown ? JSON.parse(reviewShown)[1] : null; reviewShown = now;
+        await loadReviews(s.review[1] !== before ? s.review[1] : null);     // jump along when a new session starts
+      }
+    }
+  } catch (e) { console.error(e); }
+  setTimeout(poll, 200);
+}
+
+function pick(to) {
+  view = to;
+  for (const v of ["race", "review", "setup"]) { $(v).hidden = v !== view; $("tab-" + v).setAttribute("aria-selected", v === view); }
+  if (view === "race") $("log").scrollTop = $("log").scrollHeight;
+  if (view === "review") reviewShown = reviewShown && shown ? reviewShown : "";
+  if (view === "review" && shown && current) requestAnimationFrame(() => drawReview(shown));
+}
+
+/* ---- settings */
+async function fillSettings() {
+  const s = await api.settings(), v = s.values, value = path => path.split(".").reduce((o, k) => o[k], v);
+  $("s-language").replaceChildren(...Object.entries(s.languages).map(([id, name]) => option(id, name)));
+  $("s-voice").replaceChildren(...Object.entries(s.voices).map(([id, name]) => option(id, name)));
+  for (const [id, list, saved] of [["s-output", s.speakers, v.voice.output], ["s-input", s.microphones, v.voice.input]])
+    $(id).replaceChildren(option("", "Same as Windows"), ...list.map(n => option(n, n)), ...(saved && !list.includes(saved) ? [option(saved, saved + " (not connected)")] : []));
+  $("topics").replaceChildren(...Object.entries(s.topics).map(([id, name]) => {
+    const label = el("label", null, "tick"), box = el("input"); box.type = "checkbox"; box.dataset.set = "topics." + id; label.append(box, name); return label;
+  }));
+  for (const e of document.querySelectorAll("#settings [data-set]")) {
+    const now = value(e.dataset.set);
+    if (e.type === "checkbox") e.checked = now; else e.value = String(now);
+    e.onchange = async () => {
+      await api.change(e.dataset.set, e.type === "checkbox" ? e.checked : e.type === "range" || "number" in e.dataset ? Number(e.value) : e.value);
+      if (e.dataset.set === "language") await fillSettings();
+    };
+    if (e.type === "range") e.oninput = outputs;
+  }
+  put("talk-name", talkName); put("who", driver || "");
+  put("language-note", v.language === "en" ? "The language changes what your engineer says and understands. The menus stay in English."
+    : "Your engineer now speaks and understands this language. The menus stay in English. The first time, it downloads about 150 MB to understand you.");
+  put("claude-note", !v.claude ? "Off. You get simple built-in answers." : s.claude_ready ? "Works when this PC is signed in to the Claude API. Until then you get simple built-in answers."
+    : "This PC isn't signed in to the Claude API, so you get simple built-in answers. The README shows how to sign in.");
+  outputs();
+}
+function outputs() {
+  put("speed-out", Number($("s-speed").value).toFixed(2) + "×");
+  put("volume-out", $("s-volume").value === "0" ? "Off" : Math.round($("s-volume").value * 100) + "%");
+  for (const id of ["w1", "w2", "w3", "w4"]) $(id).nextElementSibling.textContent = $(id).value + "%";
+}
+
+window.addEventListener("pywebviewready", () => {
+  api = window.pywebview.api;
+  for (const v of ["race", "review", "setup"]) $("tab-" + v).onclick = () => pick(v);
+  $("new-driver").onclick = () => loginForm(null); $("login-back").onclick = loginList; $("login-form").onsubmit = submitLogin;
+  $("start-demo").onclick = () => api.demo(true); $("stop-demo").onclick = () => api.demo(false);
+  $("open-settings").onclick = async () => { await fillSettings(); $("settings").showModal(); $("settings-body").scrollTop = 0; };
+  $("close-settings").onclick = () => $("settings").close(); $("sign-out").onclick = () => api.sign_out();
+  $("preview").onclick = () => api.preview();
+  $("session").onchange = () => { current = $("session").value; choice = "race"; loadReview(); };
+  $("learn").onclick = async () => {
+    $("learn").disabled = true; $("learn").blur(); put("talk-name", "Press a key or wheel button");
+    put("talk-name", await api.learn_talk_button()); $("learn").disabled = false;
+  };
+  $("ask-form").onsubmit = e => { e.preventDefault(); api.ask($("ask").value); $("ask").value = ""; };
+  $("ask").onfocus = () => api.typing(true); $("ask").onblur = () => api.typing(false);
+  let resized;
+  window.addEventListener("resize", () => {
+    $("log").scrollTop = $("log").scrollHeight; clearTimeout(resized);
+    resized = setTimeout(() => { if (view === "review" && shown) drawReview(shown); }, 120);
+  });
+  window.addEventListener("blur", () => { api.typing(false); api.talk(false); });
+  window.addEventListener("focus", () => { if (document.activeElement === $("ask")) api.typing(true); });
+  const talk = $("talk");
+  talk.onpointerdown = e => { talk.setPointerCapture(e.pointerId); api.talk(true); };
+  talk.onpointerup = talk.onpointercancel = () => api.talk(false);
+  talk.onkeydown = e => { if (e.key === " " && !e.repeat) { e.preventDefault(); api.talk(true); } };
+  talk.onkeyup = e => { if (e.key === " ") api.talk(false); };
+  poll();
+});
+</script>
+</body>
+</html>

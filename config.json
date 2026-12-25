@@ -1,0 +1,22 @@
+{
+  "language": "en",
+  "push_to_talk": "key:75",
+  "lap_report_every": 1,
+  "coaching": 2,
+  "game": "auto",
+  "look": "auto",
+  "units": "metric",
+  "claude": true,
+  "topics": {
+    "laps": true, "position": true, "gaps": true, "fuel": true, "tyres": true,
+    "weather": true, "flags": true, "damage": true, "setup": true
+  },
+  "voice": { "name": "bm_george", "speed": 1.1, "volume": 1.0, "output": "", "input": "" },
+  "tyre_wear": {
+    "f1": { "warn": 50, "box": 70, "hot": 115 },
+    "assetto_corsa": { "warn": 4, "box": 8, "hot": 110 }
+  },
+  "f1_udp": { "host": "127.0.0.1", "port": 20777 },
+  "ai": { "model": "claude-opus-5-6", "timeout_s": 15 },
+  "whisper_model": { "en": "base.en", "other": "base" }
+}

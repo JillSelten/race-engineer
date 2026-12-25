@@ -1,0 +1,81 @@
+"""What a driver can change, and which values are allowed. config.json holds the defaults for new drivers."""
+import copy
+
+from engineer import TOPICS
+from language import LANGUAGES
+from voice import VOICES, binding_name, voices_for
+
+SHARED = ("f1_udp", "ai", "whisper_model")          # the same for every driver on this PC
+
+
+def _one_of(*allowed):
+    def check(value):
+        if value not in allowed:
+            raise ValueError(value)
+        return value
+    return check
+
+
+def _between(low, high, kind=float):
+    return lambda value: min(high, max(low, kind(value)))
+
+
+def _button(value):
+    binding_name(value)                              # raises when it isn't a real binding
+    return value
+
+
+def _switch(value):
+    if not isinstance(value, bool):
+        raise ValueError(value)
+    return value
+
+
+ALLOWED = {
+    "language": _one_of(*LANGUAGES),                 # before the voice, which has to match it
+    "push_to_talk": _button, "lap_report_every": _between(1, 10, int), "coaching": _one_of(0, 1, 2, 4),
+    "game": _one_of("auto", "f1", "ac"),
+    "look": _one_of("auto", "light", "dark"), "units": _one_of("metric", "imperial"), "claude": _switch,
+    "voice.name": _one_of(*VOICES), "voice.speed": _between(0.7, 1.5), "voice.volume": _between(0, 1),
+    "voice.output": str, "voice.input": str,
+    **{f"topics.{t}": _switch for t in TOPICS},
+    **{f"tyre_wear.{game}.{level}": _between(1, 100) for game in ("f1", "assetto_corsa") for level in ("warn", "box")},
+}
+
+
+def _place(cfg, name):
+    *path, last = name.split(".")
+    for key in path:
+        cfg = cfg[key]
+    return cfg, last
+
+
+def change(cfg, name, value):
+    """Set one value like "voice.volume". Raises ValueError or KeyError if it isn't allowed."""
+    clean = ALLOWED[name](value)
+    if name == "voice.name" and clean not in voices_for(cfg["language"]):
+        raise ValueError(value)
+    if name == "language" and clean != cfg["language"]:
+        cfg["voice"]["name"] = voices_for(clean)[0]
+    where, key = _place(cfg, name)
+    where[key] = clean
+
+
+def use(cfg, defaults, saved):
+    """Fill the shared config for a driver. Changed in place, because the running parts hold on to it."""
+    fresh = copy.deepcopy(defaults)
+    for name in ALLOWED:
+        try:
+            where, key = _place(saved, name)
+            change(fresh, name, where[key])
+        except (KeyError, TypeError, ValueError):
+            pass                                     # missing or no longer valid: keep the default
+    for key, value in fresh.items():
+        if isinstance(value, dict):
+            cfg.setdefault(key, {}).update(value)
+        else:
+            cfg[key] = value
+
+
+def personal(cfg):
+    return {k: copy.deepcopy(v) for k, v in cfg.items() if k not in SHARED}

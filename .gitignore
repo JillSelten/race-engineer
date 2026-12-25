@@ -1,0 +1,6 @@
+__pycache__/
+*.log
+*.part
+driver.json
+.env
+.claude/
