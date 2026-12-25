@@ -16,9 +16,11 @@ def packets(fmt=2026, uid=1, lap=1, fraction=0.0, total_laps=8, position=5, fuel
             gap_ahead_ms=1800, gap_behind_ms=2500, weather=0, rain_in=None, safety_car=0, wing=0, pit=0,
             finished=False, session=15, player=3, temp=95, penalties=0, t=0.0, speed=200, throttle=0.0, brake=0.0,
             steer=0.0, front_slip=0.0, rear_slip=0.0, front_ratio=0.0, rear_ratio=0.0, setup=None, now_ms=0, x=0.0, y=0.0,
-            status=1, invalid=False, time_left=3600, bests=None, trial=None, event=None):
+            status=1, invalid=False, time_left=3600, bests=None, trial=None, event=None,
+            window=(0, 0, 0), stops=0, stop_ms=0, serve=(0, 0)):
     """status: 1 flying lap, 2 in lap, 3 out lap. bests: {position: best lap in ms}. trial: (session, personal, rival) in ms.
-    event: (code, bytes that follow it)."""
+    event: (code, bytes that follow it).
+    window: (ideal lap, latest lap, place you'd come out in). serve: drive-throughs and stop-gos still to do."""
     lay = FORMATS[fmt]
     n, sizes = lay["cars"], lay["sizes"]
     head = lambda pid: HEADER.pack(fmt, fmt % 100, 1, 0, 1, pid, uid, t, 0, 0, player, 255)
@@ -27,6 +29,7 @@ def packets(fmt=2026, uid=1, lap=1, fraction=0.0, total_laps=8, position=5, fuel
     s = bytearray(size(1))
     SESSION.pack_into(s, 0, weather, 30, 22, total_laps, 5000, session, 11, 0, int(time_left), 7200)
     s[124] = safety_car
+    s[653:656] = bytes(window)
     if rain_in is not None:
         s[126] = 1
         s[127:135] = bytes([session, rain_in, 3, 25, 0, 20, 0, 80])
@@ -40,11 +43,11 @@ def packets(fmt=2026, uid=1, lap=1, fraction=0.0, total_laps=8, position=5, fuel
     for pos, car in order.items():
         me = car == player
         gap = gap_ahead_ms if me else gap_behind_ms if pos == position + 1 else 3000
-        small = [pos, lap, pit if me else 0, 0, min(2, max(0, int(fraction * 3))), int(me and invalid),
-                 penalties if me else 0, 0, 0, 0, 0, pos, status if me else 1,
+        small = [pos, lap, pit if me else 0, stops if me else 0, min(2, max(0, int(fraction * 3))), int(me and invalid),
+                 penalties if me else 0, 0, 0, *(serve if me else (0, 0)), pos, status if me else 1,
                  3 if me and finished else 2, 0]
         LAP.pack_into(laps, car * LAP.size, last_ms, int(now_ms), 0, 0, 0, 0, 0 if pos == 1 else gap, 0, 0, 0,
-                      fraction * 5000, 0.0, 0.0, *small, 0, 0, 0, 0.0, 0)
+                      fraction * 5000, 0.0, 0.0, *small, 0, stop_ms if me else 0, 0, 0.0, 0)
         STATUS.pack_into(state, car * lay["status"], 0, 0, 1, 55, 0, fuel, 110.0, 0.0, 13000, 4000, 8, 0, 0,
                          18, 17, 4, 0)
         struct.pack_into("<f", state, car * lay["status"] + 37, 2_000_000.0)
@@ -158,8 +161,11 @@ def run_race(port, stop, lap_seconds=8.0):
         done = min(int(t), count)
         lap = laps[min(done, count - 1)]
         ms = (t % 1 if t < count else 1.0) * lap["t"][-1]
-        state = dict(uid=uid, lap=min(done + 1, count), total_laps=count, fuel=max(0.0, 15.5 - 2 * t), wear=8 + 9 * t,
-                     last_ms=times[done - 1] if done else 0, position=5 if t < 1.5 else 4,
+        stopped = t > 6
+        state = dict(uid=uid, lap=min(done + 1, count), total_laps=count, fuel=max(0.0, 15.5 - 2 * t),
+                     wear=8 + 9 * t if t < 5.99 else 3 + 9 * (t - 6),
+                     last_ms=times[done - 1] if done else 0, position=5 if t < 1.5 else 4 if not stopped else 6 if t < 6.6 else 5,
+                     window=(6, 7, 6), pit=1 if 5.95 < t < 6.05 else 0, stops=int(stopped), stop_ms=2400 if 5.98 < t < 6.05 else 0,
                      gap_behind_ms=2500 if t < 2.3 else 800, rain_in=10 if t > 5.4 else None,
                      safety_car=1 if 4.2 < t < 4.9 else 0, wing=25 if t > 3.6 else 0, finished=t >= count,
                      t=(sum(times[:done]) + ms) / 1000, **at_time(lap, ms))

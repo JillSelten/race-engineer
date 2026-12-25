@@ -51,6 +51,9 @@ class Snapshot:
     air_temp: float = 0.0
     ers_percent: int | None = None
     pit_window: tuple | None = None   # the game's own (ideal lap, latest lap)
+    pit_rejoin: int = 0               # the place the game expects you to come out in, 0 = unknown
+    pit_stop_ms: int = 0              # how long you stood still, while you're in the pits
+    to_serve: str = ""                # drive-through / stop-go, until you've served it
     overtake_ready: bool = False
     # Practice, qualifying and time trial. Times are 0 while unknown.
     lap_type: str = ""                # out lap / in lap, empty for a normal lap
@@ -323,7 +326,8 @@ class F1Decoder:
             wear=_wheels(struct.unpack_from("<4f", p[10], dmg_at)),
             tyre_temp=_wheels(p[6][me * lay["telem"] + 34:][:4]),
             tyre=COMPOUNDS.get(status[14], "unknown"), tyre_age=status[15],
-            in_pit=lap[15] != 0, pit_stops=lap[16],
+            in_pit=lap[15] != 0, pit_stops=lap[16], pit_stop_ms=lap[29],
+            to_serve="drive-through" if lap[22] else "stop-go" if lap[23] else "",
             flag={2: "blue", 3: "yellow"}.get(status[16], ""),
             safety_car={1: "safety car", 2: "virtual safety car"}.get(s[124], ""),
             finished=lap[26] == 3, penalties_s=lap[19], warnings=lap[21],
@@ -340,7 +344,7 @@ class F1Decoder:
             last_safe=_last_safe(kind, len(place)), news=news,
             weather=WEATHER[weather] if weather < len(WEATHER) else "unknown", rain_in_min=rain,
             track_temp=track_t, air_temp=air_t, ers_percent=round(100 * ers / ERS_MAX_J),
-            pit_window=(s[653], s[654]) if s[653] else None, overtake_ready=overtake)
+            pit_window=(s[653], s[654]) if s[653] else None, pit_rejoin=s[655] if s[653] else 0, overtake_ready=overtake)
 
 
 class F1Source:

@@ -845,6 +845,69 @@ class RadioTest(unittest.TestCase):
             self.assertEqual(len(saved()), 1)
 
 
+class PitTest(unittest.TestCase):
+    """F1's own strategy, said out loud."""
+    def test_the_whole_window(self):
+        r, at_line = Race(), {}
+        plan = dict(total_laps=20, window=(8, 11, 9), position=4)
+        r.step(lap=1, **plan)
+        for lap in range(2, 13):
+            before = len(r.heard)
+            r.step(1, lap=lap, fraction=0.0, **plan)
+            at_line[lap] = r.heard[before:]
+            r.step(1, lap=lap, fraction=0.5, **plan).step(3, lap=lap, fraction=0.85, **plan)
+        self.assertEqual({k: v for k, v in at_line.items() if v}, {
+            2: ["The plan is to box on lap 8, lap 11 at the latest."], 7: ["Pit window opens next lap."],
+            8: ["The pit window is open. Box this lap, box, box. You'd come out around P9."],
+            11: ["10 laps to go.", "Last lap of the pit window. Box this lap, box, box."]})
+        self.assertEqual(r.heard.count("Box, box."), 2)                                 # before the pit entry of lap 8 and 11
+
+    def test_a_stop(self):
+        r = Race()
+        plan = dict(total_laps=20, window=(8, 11, 9))
+        r.step(lap=7, position=4, **plan).step(lap=8, fraction=0.0, position=4, **plan).step(lap=8, fraction=0.95, pit=1, position=4, **plan)
+        r.step(lap=9, fraction=0.0, pit=2, stop_ms=2440, position=9, **plan).step(6, lap=9, fraction=0.1, stops=1, position=9, **plan)
+        self.assertEqual((r.said("You're out in P9. The stop took 2.4 seconds."), r.said("dropped")), (1, 0))
+        r.step(3, lap=10, stops=1, position=9, **plan).step(3, lap=11, stops=1, position=9, **plan)      # the old plan is still in the data
+        self.assertEqual(r.said("Box this lap"), 1)
+        self.assertNotIn("box_lap", r.eng.strategy(snap(lap=11, stops=1, **plan)))
+        r.step(3, lap=14, stops=1, total_laps=20, window=(15, 17, 8)).step(3, lap=15, stops=1, total_laps=20, window=(15, 17, 8))
+        self.assertEqual((r.said("opens next lap"), r.said("Box this lap")), (1, 2))     # and a new one counts
+        late = Race().step(lap=10, stops=1, **plan).step(3, lap=11, stops=1, **plan)     # joined after the stop
+        self.assertEqual(late.said("box"), 0)
+
+    def test_no_plan(self):
+        r = Race()
+        for lap in range(1, 6):
+            r.step(4, lap=lap, total_laps=5)
+        r.step(lap=1, uid=2, session=5, window=(8, 11, 9)).step(4, lap=8, uid=2, session=5, window=(8, 11, 9))
+        self.assertEqual(r.said("box") + r.said("pit window"), 0)
+        self.assertEqual(Race().step(lap=1, total_laps=5, window=(255, 255, 0)).step(4, lap=2, total_laps=5, window=(255, 255, 0)).said("box"), 0)
+        r = Race().step(lap=4, total_laps=5, window=(5, 5, 9)).step(4, lap=5, total_laps=5, window=(5, 5, 9))
+        self.assertEqual((r.said("Last lap. Bring it home."), r.said("box")), (1, 0))
+
+    def test_penalties_to_serve(self):
+        r = Race().step(lap=3, total_laps=20).step(lap=3, total_laps=20, serve=(1, 0))
+        self.assertEqual(r.said("You have a drive-through penalty. Come through the pits to serve it."), 1)
+        r.step(lap=4, total_laps=20, serve=(1, 0)).step(lap=4, total_laps=20, fraction=0.9, pit=1).step(4, lap=5, total_laps=20)
+        self.assertEqual((r.said("You still have a penalty to serve"), r.said("You're out")), (1, 0))
+        self.assertEqual(Race().step(lap=3).step(lap=3, serve=(0, 1)).said("You have a stop-go penalty."), 1)
+
+    def test_safety_car_and_answers(self):
+        plan = dict(total_laps=20, window=(8, 11, 9))
+        self.assertEqual(Race().step(lap=5, **plan).step(lap=5, safety_car=1, **plan).said("cheap stop"), 1)
+        eng = Race().step(lap=5, **plan).eng
+        ask = lambda **kw: local_answer("when is my pit window", s := snap(**kw), eng.strategy(s), {})
+        self.assertEqual(ask(lap=5, **plan), "The plan is to box on lap 8, lap 11 at the latest. You'd come out around P9.")
+        self.assertEqual(ask(lap=5, total_laps=20, window=(8, 8, 0)), "The plan is to box on lap 8.")
+        self.assertEqual(ask(lap=9, **plan), "The pit window is open. Box this lap, box, box. You'd come out around P9.")
+
+    def test_reads_every_format(self):
+        for fmt in (2024, 2025, 2026):
+            s = snap(fmt=fmt, window=(8, 11, 9), stops=2, stop_ms=2440, serve=(0, 1))
+            self.assertEqual((s.pit_window, s.pit_rejoin, s.pit_stops, s.pit_stop_ms, s.to_serve), ((8, 11), 9, 2, 2440, "stop-go"))
+
+
 class NumberTest(unittest.TestCase):
     """1 lap and 2 laps, in whatever is said and in every language."""
     WRONG = r"\b1 (laps|minutes|seconds|warnings|vueltas|tours|giri|voltas|minutos?|minuti|segundos|secondes|secondi|avisos|avertissements)\b" \
@@ -913,6 +976,10 @@ class LanguageTest(unittest.TestCase):
         r.step(8, lap=8, total_laps=20, position=4).step(8, lap=8, total_laps=20, position=6)
         r.step(lap=8, total_laps=20, rain_in=0).step(lap=9, finished=True, position=4)
         texts += r.heard
+        Race.everything = []
+        for test in ("test_the_whole_window", "test_a_stop", "test_penalties_to_serve"):
+            getattr(PitTest(), test)()
+        texts += Race.everything + ["The plan is to box on lap 8."]
         Race.everything = []
         for case, test in ((QualifyingTest, "test_a_whole_session"), (QualifyingTest, "test_a_lap_that_does_not_count"),
                            (QualifyingTest, "test_others_go_faster"), (TimeTrialTest, "test_personal_best_rival_and_restarts"),

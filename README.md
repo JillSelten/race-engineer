@@ -14,6 +14,8 @@ A race engineer that talks to you while you drive in F1 24, F1 25 or the origina
   you beat your record, also in Assetto Corsa.
 - **Overlay:** a small board on top of the game with your position, times and the last message. Press Overlay in the app and drag
   it where you like. It only shows when the game runs windowed or borderless.
+- **Pit stops (F1):** the game's own pit window, "box, box" on the right lap and again before the pit entry, where you'd come out,
+  how long the stop took, and penalties you still have to serve. So you can silence the game's own engineer.
 - **Race news (F1):** fastest laps, who's out, red flags and your reaction time at the start.
 - **Team radio:** a beep before each message, or a real radio tone. Say "say that again", "be quiet" or "talk to me".
 - **Share it:** save a review as a picture with your lap time, track map and corners.

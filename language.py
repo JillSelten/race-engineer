@@ -72,6 +72,19 @@ Penalty.|Sanción.|Pénalité.|Penalità.|Punição.
 {0} second[/s] in total.|[Un segundo/{0} segundos] en total.|[Une seconde/{0} secondes] au total.|[Un secondo/{0} secondi] in totale.|[Um segundo/{0} segundos] no total.
 Track limits.|Límites de pista.|Limites de piste.|Limiti della pista.|Limites de pista.
 That's {0} warning[/s].|Llevas [un aviso/{0} avisos].|Ça fait [un avertissement/{0} avertissements].|[Primo avvertimento/Avvertimenti: {0}].|[É o primeiro aviso/Já são {0} avisos].
+The plan is to box on lap {0}, lap {1} at the latest.|El plan es entrar en la vuelta {0}, como tarde en la {1}.|Le plan, c'est de rentrer au tour {0}, au plus tard au tour {1}.|Il piano è rientrare al giro {0}, al più tardi al giro {1}.|O plano é parar na volta {0}, no máximo na volta {1}.
+The plan is to box on lap {0}.|El plan es entrar en la vuelta {0}.|Le plan, c'est de rentrer au tour {0}.|Il piano è rientrare al giro {0}.|O plano é parar na volta {0}.
+Pit window opens next lap.|La ventana de parada se abre en la próxima vuelta.|La fenêtre d'arrêt s'ouvre au prochain tour.|La finestra per la sosta si apre al prossimo giro.|A janela de parada abre na próxima volta.
+The pit window is open.|La ventana de parada está abierta.|La fenêtre d'arrêt est ouverte.|La finestra per la sosta è aperta.|A janela de parada está aberta.
+Last lap of the pit window.|Última vuelta de la ventana de parada.|Dernier tour de la fenêtre d'arrêt.|Ultimo giro della finestra per la sosta.|Última volta da janela de parada.
+You'd come out around P{0}.|Saldrías más o menos P{0}.|Tu ressortirais vers P{0}.|Usciresti più o meno in P{0}.|Você voltaria mais ou menos em P{0}.
+Box, box.|Box, box.|Box, box.|Box, box.|Box, box.
+You're out in P{0}.|Sales P{0}.|Tu ressors P{0}.|Sei uscito in P{0}.|Você saiu em P{0}.
+The stop took {0} seconds.|La parada duró {0} segundos.|L'arrêt a duré {0} secondes.|La sosta è durata {0} secondi.|A parada levou {0} segundos.
+You have a drive-through penalty.|Tienes que cumplir un drive-through.|Tu as un drive-through à faire.|Hai un drive-through da scontare.|Você tem um drive-through para cumprir.
+You have a stop-go penalty.|Tienes que cumplir un stop and go.|Tu as un stop and go à faire.|Hai uno stop and go da scontare.|Você tem um stop and go para cumprir.
+You still have a penalty to serve.|Aún tienes una sanción por cumplir.|Tu as encore une pénalité à purger.|Hai ancora una penalità da scontare.|Você ainda tem uma punição para cumprir.
+Come through the pits to serve it.|Pasa por boxes para cumplirla.|Passe par les stands pour la purger.|Passa dai box per scontarla.|Passe pelos boxes para cumprir.
 Tyres are finished.|Los neumáticos están acabados.|Les pneus sont finis.|Le gomme sono finite.|Os pneus acabaram.
 Box this lap, box, box.|Entra esta vuelta, box, box.|Rentre ce tour, box, box.|Rientra in questo giro, box, box.|Pare nesta volta, box, box.
 Tyres are getting worn, {0} is the worst at {1} percent.|Los neumáticos se gastan, el peor es {0} con un {1} por ciento.|Les pneus s'usent, le pire est {0} à {1} pour cent.|Le gomme si consumano, la peggiore è {0} al {1} per cento.|Os pneus estão gastando, o pior é {0} com {1} por cento.

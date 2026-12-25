@@ -17,7 +17,7 @@ Lead with the answer, and make a clear call when asked for a decision.
 Use only the telemetry given with the question. If it doesn't contain the answer, say so briefly; never invent a number.
 Wheel values are ordered front left, front right, rear left, rear right. Wear is percent worn.
 "session" says what this is. In qualifying and time trial only the lap time counts: talk about pace, sectors, position and
-time left, not about fuel saving or pit strategy. "record_ms" is their best lap ever at this track. Values ending in _ms are milliseconds; say them as a lap time or as seconds.
+time left, not about fuel saving or pit strategy. "box_lap" and "box_latest" in the strategy are the game's own pit window. "record_ms" is their best lap ever at this track. Values ending in _ms are milliseconds; say them as a lap time or as seconds.
 You can only talk. You cannot change tyres, setup or anything else in the game, so never say you have done so.
 "driving" describes how this driver drives and the setup changes already worked out for them. When asked about setup,
 handling or going faster, use those changes and tips rather than making up your own values. "drives_with" is a wheel,
@@ -141,6 +141,11 @@ def local_answer(question, snap, plan, style):
         return "Fuel doesn't matter in time trial."
     if snap.session in TIMED and has("box", "pit", "stop", "strategy"):
         return "There's no stop to plan in this session."
+    if "box_lap" in plan and has("box", "pit", "stop", "strategy", "window"):
+        first, last = plan["box_lap"], plan["box_latest"]
+        text = "The pit window is open. Box this lap, box, box." if snap.lap >= first else \
+            f"The plan is to box on lap {first}, lap {last} at the latest." if last > first else f"The plan is to box on lap {first}."
+        return text + (f" You'd come out around P{snap.pit_rejoin}." if snap.pit_rejoin else "")
     if snap.game == "F1" and snap.session in TIMED and has("gap", "gaps", "ahead", "behind", "front", "pole", "rival"):
         return standing(snap, plan.get("best_lap_ms"))
     if snap.session in ("practice", "qualifying") and snap.time_left_s > 0 and has("left", "remaining", "long"):
@@ -155,7 +160,7 @@ def local_answer(question, snap, plan, style):
             return text + ", just enough."
         return text + (f", {tidy(margin)} more than we need." if margin > 0
                        else f", {tidy(-margin)} short. Lift and coast.")
-    if has("box", "pit", "stop", "strategy"):
+    if has("box", "pit", "stop", "strategy", "window"):
         left = plan.get("laps_until_tyres_worn_out")
         if left is None:
             return f"Worst tyre is {max(snap.wear):.0f} percent worn. I need more laps to plan the stop."

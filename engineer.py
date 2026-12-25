@@ -8,7 +8,7 @@ URGENT, NORMAL, CHAT = 0, 1, 2
 TIMED = ("qualifying", "time trial")        # sessions that are all about one lap
 SLOW_LAP = 1.07                             # this much slower than your best is a cool-down lap or a spin
 TOPICS = {"laps": "Lap and sector times, time left", "position": "Places won and lost", "gaps": "Cars close to you",
-          "fuel": "Fuel", "tyres": "Tyres", "weather": "Weather", "flags": "Flags and safety cars",
+          "fuel": "Fuel", "pit": "Pit window and box calls", "tyres": "Tyres", "weather": "Weather", "flags": "Flags and safety cars",
           "damage": "Damage and penalties", "news": "Race news, like fastest laps",
           "setup": "Setup ideas and reviews"}
 
@@ -72,11 +72,21 @@ class Engineer:
         self.lap_times = deque(maxlen=5)
         self.lap_start, self.lap_clean, self.crossed_at = None, False, -math.inf
         self.report_at = None
+        self.stops, self.stop_ms = snap.pit_stops if snap else 0, 0
+        self.stopped_on = snap.lap if snap and snap.pit_stops else 0    # lap of your last stop
+        self.box_lap = 0                            # the lap we told you to come in on
         self.position_said = snap.position if snap else 0
         self.position_since = None
         self.said = {}
 
     # ---- strategy numbers, also handed to the AI
+
+    def pit_plan(self, snap):
+        """(ideal lap, latest lap) of your next stop in F1's own strategy, or None. A plan from before your last stop is old."""
+        if snap.session != "race" or not snap.pit_window or snap.finished:
+            return None
+        ideal, latest = snap.pit_window[0], max(snap.pit_window)
+        return (ideal, latest) if self.stopped_on < ideal <= snap.total_laps and latest >= snap.lap else None
 
     def limits(self, snap):
         return self.cfg["tyre_wear"]["f1" if snap.game == "F1" else "assetto_corsa"]
@@ -94,6 +104,8 @@ class Engineer:
 
     def strategy(self, snap):
         out = {"laps_to_go": self.laps_to_go(snap), "best_lap_ms": self.best}
+        if plan := self.pit_plan(snap):
+            out["box_lap"], out["box_latest"] = plan
         if self.burn:
             per_lap = median(self.burn)
             out["fuel_per_lap"] = per_lap
@@ -145,11 +157,12 @@ class Engineer:
         new_lap = snap.lap > p.lap or (snap.session != "race" and over_the_line)
         if new_lap:
             self._lap_done(snap, p, now)
-            calls += self._laps_left(snap, now)
+            calls += self._laps_left(snap, now) + self._box_calls(snap, now)
         elif self.report_at is None and snap.record_ms:
             self.record = snap.record_ms            # kept as it was while the lap report is on its way
 
         calls += self._incidents(snap, p, now)
+        calls += self._pit_stop(snap, p)
         # The last lap of qualifying ends the session, and that's the one you want to hear about.
         if self.report_at and now >= self.report_at and not (snap.finished and snap.session == "race"):
             self.report_at = None
@@ -187,6 +200,48 @@ class Engineer:
         if left in (2, 3, 5, 10) and self._once(f"left{left:.0f}", now):
             return [Call(f"{left:.0f} laps to go.", topic="laps")]
         return self._last_chance(snap, now)
+
+    def _box_calls(self, snap, now):
+        """At the line too: what F1's own strategy wants, so its engineer can be switched off."""
+        calls = []
+        if snap.to_serve and not snap.in_pit:
+            calls.append(Call("You still have a penalty to serve. Come through the pits to serve it.", URGENT, topic="pit"))
+        plan = self.pit_plan(snap)
+        if not plan or snap.in_pit or self.laps_to_go(replace(snap, lap_fraction=0.0)) == 1:
+            return calls
+        ideal, latest = plan
+        if snap.lap >= ideal and self._once("window_open", now):
+            self.box_lap = snap.lap
+            self._once("plan_box", now)
+            rejoin = f" You'd come out around P{snap.pit_rejoin}." if snap.pit_rejoin else ""
+            calls.append(Call(f"The pit window is open. Box this lap, box, box.{rejoin}", URGENT, topic="pit"))
+        elif snap.lap == latest and self._once("window_last", now):
+            self.box_lap = snap.lap
+            calls.append(Call("Last lap of the pit window. Box this lap, box, box.", URGENT, topic="pit"))
+        elif snap.lap == ideal - 1 and self._once("window_next", now):
+            calls.append(Call("Pit window opens next lap.", topic="pit"))
+        elif snap.lap < ideal - 1 and self._once("window_plan", now):
+            late = f", lap {latest} at the latest" if latest > ideal else ""
+            calls.append(Call(f"The plan is to box on lap {ideal}{late}.", topic="pit"))
+        return calls
+
+    def _pit_stop(self, snap, p):
+        """Before the pit entry, in the pits and on the way out."""
+        if snap.session != "race":
+            return []
+        if snap.in_pit:
+            self.stopped_on, self.stop_ms = snap.lap, max(self.stop_ms, snap.pit_stop_ms)
+            return []
+        if p.in_pit and snap.pit_stops > self.stops:
+            took = f" The stop took {self.stop_ms / 1000:.1f} seconds." if 1000 < self.stop_ms < 60000 else ""
+            self.stops, self.stop_ms = snap.pit_stops, 0
+            self.position_said, self.position_since = snap.position, None      # places lost in the pits aren't news
+            for key in ("window_plan", "window_next", "window_open", "window_last"):
+                self.said.pop(key, None)
+            return [Call(f"You're out in P{snap.position}.{took}", topic="pit")] if snap.position else []
+        if self.box_lap == snap.lap == p.lap and p.lap_fraction < 0.8 <= snap.lap_fraction:
+            return [Call("Box, box.", URGENT, 4, "pit")]
+        return []
 
     def _last_chance(self, snap, now):
         if snap.session == "qualifying" and self.best and not snap.in_pit \
@@ -300,7 +355,8 @@ class Engineer:
             if snap.safety_car:
                 text = f"{snap.safety_car.capitalize()}, {snap.safety_car}. Mind your delta."
                 togo = self.laps_to_go(snap)
-                if togo and togo > 5 and max(snap.wear) > self.limits(snap)["warn"] * 0.6:
+                worn = togo and togo > 5 and max(snap.wear) > self.limits(snap)["warn"] * 0.6
+                if worn or (togo and togo > 1 and self.pit_plan(snap)):
                     text += " This could be a cheap stop. Consider boxing."
                 calls.append(Call(text, URGENT, topic="flags"))
             elif p.safety_car:
@@ -310,6 +366,8 @@ class Engineer:
                     "black": "Black flag. We're out of this one.", "penalty": "We have a penalty."}.get(snap.flag)
             if text:
                 calls.append(Call(text, URGENT, 5, "flags"))
+        if snap.to_serve and snap.to_serve != p.to_serve:
+            calls.append(Call(f"You have a {snap.to_serve} penalty. Come through the pits to serve it.", URGENT, topic="damage"))
         if snap.penalties_s > p.penalties_s:
             calls.append(Call(f"Penalty. {count(snap.penalties_s, 'second')} in total.", URGENT, topic="damage"))
         if snap.game == "F1" and snap.warnings > p.warnings and snap.session == "race":
@@ -347,6 +405,7 @@ class Engineer:
         if not snap.in_pit and (togo is None or togo > 1) and snap.session != "time trial":
             if wear >= limits["box"] and self._once("wear_box", now):
                 self._once("wear_warn", now)
+                self.box_lap = snap.lap
                 calls.append(Call("Tyres are finished. Box this lap, box, box.", URGENT, topic="tyres"))
             elif wear >= limits["warn"] and self._once("wear_warn", now):
                 corner = ("front left", "front right", "rear left", "rear right")[snap.wear.index(wear)]
