@@ -12,9 +12,13 @@ A race engineer that talks to you while you drive in F1 24, F1 25 or the origina
 
 ## Start
 
-1. Install [Python 3.13](https://www.python.org/downloads/).
-2. Double-click `start.bat`. The first start downloads the Python packages and about 500 MB of voice and speech models.
-3. Add a driver, then press "Play a demo race" to hear it, or start your game.
+1. Download **`RaceEngineerSetup.exe`** from the [latest release](../../releases/latest) and run it. You need 64-bit Windows 10 or 11.
+2. Windows may say "Windows protected your PC", because the app isn't signed with a paid certificate. Press "More info", then "Run anyway".
+3. The first start downloads about 500 MB of voice and speech models.
+4. Add a driver, then press "Play a demo race" to hear it, or start your game.
+
+**Updates:** the app looks for a new version when it starts, and installs it only when you press Update. You can also look
+yourself in Settings. Your drivers, laps and settings stay the same, also if you uninstall the app.
 
 Pick the game, language, voice, volume, talk button and what your engineer tells you in Settings.
 
@@ -49,3 +53,16 @@ use your Windows account can open them. Forgot a password? It can't be recovered
 ## For developers
 
 `config.json` holds the defaults for new drivers. Tests: `python -m unittest`
+
+To run without installing, install [Python 3.13](https://www.python.org/downloads/) and double-click `start.bat`.
+
+To release a new version: raise `VERSION` in `updates.py`, run the tests and `build.ps1`, commit and push, then
+
+    gh release create v1.1 dist/RaceEngineerSetup.exe --title "Race Engineer 1.1" --notes "What's new"
+
+Every installed app offers that release at its next start. The app checks the download against the SHA-256 that GitHub shows for it.
+
+## Built with
+
+The voice is [Kokoro](https://github.com/thewh1teagle/kokoro-onnx), which uses phonemizer and eSpeak NG (both GPLv3). Speech recognition is
+[faster-whisper](https://github.com/SYSTRAN/faster-whisper) (MIT). The window is [pywebview](https://pywebview.flowrl.com) (BSD).

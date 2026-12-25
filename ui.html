@@ -173,7 +173,7 @@ tr.new td { font-weight: 600; } tr.new td:last-child { color: var(--good); }
 dialog { margin: auto; width: min(760px, 94vw); max-height: 92vh; border: 0; border-radius: 14px; padding: 0; background: var(--ground); color: var(--ink); box-shadow: 0 24px 80px rgb(8 20 32 / .45); }
 dialog[open] { display: grid; grid-template-rows: auto 1fr auto; }
 dialog::backdrop { background: rgb(8 20 32 / .5); }
-#settings-title { font-size: 26px; padding: 24px 28px 12px; }
+#settings-title, #update-title { font-size: 26px; padding: 24px 28px 12px; }
 #settings-body { overflow-y: auto; padding: 4px 28px 20px; display: grid; gap: 30px; }
 #settings-body:focus-visible { outline: none; }
 #settings h3 { font-size: 18px; font-weight: 600; margin-bottom: 4px; }
@@ -184,6 +184,12 @@ dialog::backdrop { background: rgb(8 20 32 / .5); }
 .note { color: var(--muted); font-size: 15px; margin-top: 6px; max-width: 68ch; }
 #topics { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 24px; margin: 12px 0 8px; }
 .end { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 16px 28px 22px; border-top: 1px solid var(--line); }
+#update { width: min(500px, 94vw); }
+#update-text { overflow-y: auto; padding: 0 28px 22px; display: grid; gap: 12px; }
+#update-news { white-space: pre-line; color: var(--muted); }
+#update-error { color: var(--alert); }
+#update-text p:empty { display: none; }
+#update button:disabled { cursor: default; opacity: .75; }
 @media (prefers-reduced-motion: no-preference) { #map path, .corner { transition: stroke-width .12s, background .12s; } }
 </style>
 </head>
@@ -339,9 +345,17 @@ dialog::backdrop { background: rgb(8 20 32 / .5); }
     <section><h3>App</h3>
       <div class="field"><label for="s-look">Look</label><select id="s-look" data-set="look">
         <option value="auto">Same as Windows</option><option value="light">Light</option><option value="dark">Dark</option></select></div>
+      <div class="field"><span>Version</span><b id="version"></b><button class="plain" id="find-update">Look for updates</button></div>
+      <p class="note" id="update-note" role="status"></p>
     </section>
   </div>
   <div class="end"><span>Driving as <b id="who"></b> <button class="link" id="sign-out" style="margin-left:12px">Sign out</button></span><button class="key" id="close-settings">Done</button></div>
+</dialog>
+
+<dialog id="update" aria-labelledby="update-title">
+  <h2 id="update-title"></h2>
+  <div id="update-text"><p id="update-now"></p><p id="update-news"></p><p id="update-error" role="alert"></p></div>
+  <div class="end"><button class="link" id="update-later">Later</button><button class="key" id="update-go">Update</button></div>
 </dialog>
 
 <script>
@@ -350,7 +364,7 @@ const el = (tag, text, cls) => { const e = document.createElement(tag); if (text
 const svg = (tag, attrs, text) => { const e = document.createElementNS("http://www.w3.org/2000/svg", tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (text != null) e.textContent = text; return e; };
 const put = (id, text) => { if ($(id).textContent !== text) $(id).textContent = text; };
 const option = (value, name) => { const o = el("option", name); o.value = value; return o; };
-let api, driver, view = "race", seen = 0, styleShown = "", talkName = "", units = "metric";
+let api, driver, live = false, view = "race", seen = 0, styleShown = "", talkName = "", units = "metric";
 
 /* ---- login */
 let drivers = [], picked = null;
@@ -617,6 +631,8 @@ async function poll() {
     for (const box of document.querySelectorAll(".notices")) if (box.dataset.text !== s.notices.join("\n")) {
       box.dataset.text = s.notices.join("\n"); box.replaceChildren(...s.notices.map(n => el("p", n)));
     }
+    live = !!s.live && !s.demo;
+    if (s.updating != null) put("update-go", s.updating < 100 ? `Downloading, ${s.updating}%` : "Installing");
     if (s.driver !== driver) {
       driver = s.driver;
       if (driver) {
@@ -672,7 +688,7 @@ async function fillSettings() {
     };
     if (e.type === "range") e.oninput = outputs;
   }
-  put("talk-name", talkName); put("who", driver || "");
+  put("talk-name", talkName); put("who", driver || ""); put("version", s.version);
   put("language-note", v.language === "en" ? "The language changes what your engineer says and understands. The menus stay in English."
     : "Your engineer now speaks and understands this language. The menus stay in English. The first time, it downloads about 150 MB to understand you.");
   put("claude-note", !v.claude ? "Off. You get simple built-in answers." : s.claude_ready ? "Works when this PC is signed in to the Claude API. Until then you get simple built-in answers."
@@ -685,6 +701,24 @@ function outputs() {
   for (const id of ["w1", "w2", "w3", "w4"]) $(id).nextElementSibling.textContent = $(id).value + "%";
 }
 
+/* ---- updates */
+async function findUpdate(quiet) {
+  if (!quiet) put("update-note", "Looking for updates");
+  const u = await api.find_update();
+  if (!quiet) put("update-note", u.error || (u.version ? "" : "You have the newest version."));
+  if (!u.version || (quiet && (live || document.querySelector("dialog[open]")))) return;       // don't pop up during a race
+  put("update-title", `Version ${u.version} is here`);
+  put("update-now", `You have version ${u.current}. The app closes, updates and opens again. Your drivers, laps and settings stay the same.`);
+  put("update-news", u.news); put("update-error", "");
+  $("update").showModal(); $("update-go").focus();
+}
+async function installUpdate() {
+  $("update-go").disabled = $("update-later").disabled = true; put("update-error", "");
+  const error = await api.install_update();
+  if (!error) return;                                                                          // the app is closing
+  put("update-error", error); put("update-go", "Update"); $("update-go").disabled = $("update-later").disabled = false;
+}
+
 window.addEventListener("pywebviewready", () => {
   api = window.pywebview.api;
   for (const v of ["race", "review", "setup"]) $("tab-" + v).onclick = () => pick(v);
@@ -693,6 +727,8 @@ window.addEventListener("pywebviewready", () => {
   $("open-settings").onclick = async () => { await fillSettings(); $("settings").showModal(); $("settings-body").scrollTop = 0; };
   $("close-settings").onclick = () => $("settings").close(); $("sign-out").onclick = () => api.sign_out();
   $("preview").onclick = () => api.preview();
+  $("find-update").onclick = () => findUpdate(false); $("update-go").onclick = installUpdate;
+  $("update-later").onclick = () => $("update").close(); $("update").oncancel = e => { if ($("update-go").disabled) e.preventDefault(); };
   $("session").onchange = () => { current = $("session").value; choice = "race"; loadReview(); };
   $("learn").onclick = async () => {
     $("learn").disabled = true; $("learn").blur(); put("talk-name", "Press a key or wheel button");
@@ -713,6 +749,7 @@ window.addEventListener("pywebviewready", () => {
   talk.onkeydown = e => { if (e.key === " " && !e.repeat) { e.preventDefault(); api.talk(true); } };
   talk.onkeyup = e => { if (e.key === " ") api.talk(false); };
   poll();
+  setTimeout(() => findUpdate(true), 1500);
 });
 </script>
 </body>

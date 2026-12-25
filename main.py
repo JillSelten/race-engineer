@@ -1,6 +1,7 @@
 """AI race engineer for F1 24 / F1 25 and Assetto Corsa. Run: python main.py"""
 import copy
 import json
+import os
 import sys
 import threading
 import time
@@ -9,6 +10,7 @@ from collections import deque
 from pathlib import Path
 
 import settings
+import updates
 from accounts import DATA, Accounts
 from brain import Brain
 from coach import Coach
@@ -264,6 +266,7 @@ class Api:
 
     def __init__(self, app, problem=""):
         self._app, self._problem = app, problem
+        self._window = self._update = self._updating = None
 
     # ---- signing in
 
@@ -300,7 +303,7 @@ class Api:
     def state(self, since):
         app, s = self._app, self._app.snap
         problem = self._problem or (app.f1.decoder.problem if app.f1 else "") or ""
-        out = {"driver": app.name, "notices": [n for n in (problem, app.speaker.status, app.ears_status) if n]}
+        out = {"driver": app.name, "updating": self._updating, "notices": [n for n in (problem, app.speaker.status, app.ears_status) if n]}
         if not app.driver:
             return out
         race = None
@@ -359,7 +362,8 @@ class Api:
             speakers, microphones = [], []
         values = settings.personal(self._app.cfg)
         return {"values": values, "languages": LANGUAGES, "topics": TOPICS, "speakers": speakers,
-                "voices": {v: VOICES[v] for v in voices_for(values["language"])}, "microphones": microphones, "claude_ready": self._app.brain.client is not None}
+                "voices": {v: VOICES[v] for v in voices_for(values["language"])}, "microphones": microphones,
+                "claude_ready": self._app.brain.client is not None, "version": updates.VERSION}
 
     def change(self, name, value):
         try:
@@ -390,11 +394,37 @@ class Api:
     def preview(self):
         self._app.speaker.say(translate(PREVIEW, self._app.cfg["language"]), URGENT, 30)
 
+    # ---- updates
+
+    def find_update(self):
+        try:
+            self._update = updates.find()
+        except Exception as e:
+            print(f"[update] {e!r}")
+            return {"error": "I couldn't look for updates. Check your internet connection and try again."}
+        return {**(self._update or {"version": ""}), "current": updates.VERSION}
+
+    def install_update(self):
+        """Returns what went wrong. If nothing did, the app closes and the installer takes over."""
+        def progress(percent):
+            self._updating = percent
+        try:
+            progress(0)
+            updates.install(self._update, progress)
+        except Exception as e:
+            print(f"[update] {e!r}")
+            self._updating = None
+            return "The update didn't work, so nothing has changed. Check your internet connection and try again."
+        threading.Timer(0.5, self._window.destroy).start()      # after this answer has reached the window
+        return ""
+
 
 def main():
     if sys.stderr is None:                           # started without a console, so keep a log instead
         DATA.mkdir(exist_ok=True)
         sys.stdout = sys.stderr = open(DATA / "engineer.log", "w", encoding="utf-8", buffering=1)
+    os.environ.setdefault("HF_HUB_DISABLE_SYMLINKS_WARNING", "1")
+    updates.clean()
     import webview
     cfg = json.loads((HERE / "config.json").read_text(encoding="utf-8"))
     port, f1, problem = cfg["f1_udp"]["port"], None, ""
@@ -407,8 +437,9 @@ def main():
     app = App(cfg, f1, ACSource(), accounts)
     if driver := accounts.remembered():
         app.sign_in(driver)
-    webview.create_window("Race Engineer", html=(HERE / "ui.html").read_text(encoding="utf-8"),
-                          js_api=Api(app, problem), width=1240, height=860, min_size=(900, 660))
+    api = Api(app, problem)
+    api._window = webview.create_window("Race Engineer", html=(HERE / "ui.html").read_text(encoding="utf-8"),
+                                        js_api=api, width=1240, height=860, min_size=(900, 660))
     app.start()
     webview.start()
 

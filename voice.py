@@ -5,12 +5,12 @@ import queue
 import re
 import threading
 import time
-import urllib.request
 from pathlib import Path
 
 import numpy as np
 
-from language import ENGLISH_NAMES, spoken
+from language import spoken
+from updates import fetch
 
 RATE = 16000
 MODEL_DIR = Path.home() / ".cache" / "race-engineer"
@@ -53,19 +53,8 @@ def _device(name, kind):
 def _download(progress):
     MODEL_DIR.mkdir(parents=True, exist_ok=True)
     for name in MODEL_FILES:
-        target = MODEL_DIR / name
-        if target.exists():
-            continue
-        part = target.with_suffix(".part")
-        with urllib.request.urlopen(MODEL_URL + name, timeout=30) as src, open(part, "wb") as out:
-            total, got = int(src.headers["Content-Length"]), 0
-            while chunk := src.read(1 << 20):
-                out.write(chunk)
-                got += len(chunk)
-                progress(f"Downloading the voice, {100 * got // total}%")
-        if got != total:
-            raise OSError("The voice download was cut off. Restart the app to try again.")
-        part.replace(target)
+        if not (MODEL_DIR / name).exists():
+            fetch(MODEL_URL + name, MODEL_DIR / name, lambda percent: progress(f"Downloading the voice, {percent}%"))
 
 
 class Speaker:

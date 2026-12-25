@@ -2,6 +2,7 @@
 import ctypes
 import json
 import contextlib
+import hashlib
 import io
 import mmap
 import os
@@ -10,8 +11,10 @@ import tempfile
 import unittest
 from dataclasses import replace
 from pathlib import Path
+from unittest import mock
 
 import settings
+import updates
 from accounts import Accounts
 from brain import local_answer, tyre_request
 from coach import Coach, advice
@@ -386,6 +389,47 @@ class CoachTest(unittest.TestCase):
         self.assertEqual(advice((1, 420, 90, 680, 300), (1, 500, 90, 680, 300)), "brake 20 m later")
         self.assertEqual(advice((1, None, 80, None, 300), (1, None, 90, 680, 300)), "carry more speed through the middle")
         self.assertEqual(advice((1, 500, 90, 680, 300), (1, 500, 90, 680, 300)), "")
+
+
+class UpdateTest(unittest.TestCase):
+    def reply(self, data, length=None):
+        out = io.BytesIO(data)
+        out.headers = {"Content-Length": str(len(data) if length is None else length)}
+        return mock.patch("urllib.request.urlopen", return_value=out)
+
+    def release(self, tag, name=updates.SETUP, digest="sha256:abc"):
+        return self.reply(json.dumps({"tag_name": tag, "body": "Faster", "assets": [
+            {"name": name, "digest": digest, "browser_download_url": "https://example.test/setup"}]}).encode())
+
+    def test_newer(self):
+        for a, b, expected in (("1.10", "1.9", True), ("1.0.0", "1.0", False), ("1.0", "1.0.1", False), ("2.0", "1.9.9", True)):
+            self.assertEqual(updates.newer(a, b), expected, (a, b))
+
+    def test_finds_only_newer_releases_it_can_check(self):
+        with self.release("v99.0"):
+            self.assertEqual(updates.find(), {"version": "99.0", "url": "https://example.test/setup", "sha256": "abc", "news": "Faster"})
+        with self.release("v" + updates.VERSION):
+            self.assertIsNone(updates.find())
+        for wrong in ({"name": "other.exe"}, {"digest": None}, {"digest": "md5:abc"}, {"digest": ""}):
+            with self.release("v99.0", **wrong), self.assertRaises((KeyError, ValueError, AttributeError)):
+                updates.find()
+
+    def test_a_wrong_or_cut_off_download_is_never_kept_or_run(self):
+        good = hashlib.sha256(b"installer").hexdigest()
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(updates, "DATA", Path(folder)), \
+                mock.patch("subprocess.Popen") as run:
+            for data, length in ((b"something else", None), (b"instal", 9)):
+                with self.reply(data, length), self.assertRaises(OSError):
+                    updates.install({"url": "x", "sha256": good}, lambda percent: None)
+                self.assertEqual(list(Path(folder).iterdir()), [])
+            run.assert_not_called()
+            seen = []
+            with self.reply(b"installer"):
+                updates.install({"url": "x", "sha256": good}, seen.append)
+            run.assert_called_once()
+            self.assertEqual(seen, [100])
+            updates.clean()
+            self.assertEqual(list(Path(folder).iterdir()), [])
 
 
 class AccountTest(unittest.TestCase):
