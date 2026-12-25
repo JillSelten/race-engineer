@@ -19,6 +19,7 @@ Wheel values are ordered front left, front right, rear left, rear right. Wear is
 "session" says what this is. In qualifying and time trial only the lap time counts: talk about pace, sectors, position and
 time left, not about fuel saving or pit strategy. "box_lap" and "box_latest" in the strategy are the game's own pit window. "record_ms" is their best lap ever at this track. Values ending in _ms are milliseconds; say them as a lap time or as seconds.
 You can only talk. You cannot change tyres, setup or anything else in the game, so never say you have done so.
+"missing" lists what this game doesn't share. If the question is about one of those, say this game doesn't tell you.
 "driving" describes how this driver drives and the setup changes already worked out for them. When asked about setup,
 handling or going faster, use those changes and tips rather than making up your own values. "drives_with" is a wheel,
 controller or keyboard, so give driving tips that fit it.
@@ -26,12 +27,14 @@ The question comes from speech recognition, so read past small mishearings."""
 
 
 def telemetry_for_ai(snap, strategy, style):
-    data = {k: v for k, v in asdict(snap).items() if v not in (None, "", {}) and k != "session_id" and not (v == 0 and (k.endswith("_ms") or k == "last_safe"))}
+    data = {k: v for k, v in asdict(snap).items() if v not in (None, "", {}, ()) and k != "session_id" and not (v == 0 and (k.endswith("_ms") or k == "last_safe"))}
     data.pop("news", None)
     for key in ("wear", "tyre_temp"):
         data[key] = [round(v, 1) for v in data[key]]
     data["fuel"] = round(data["fuel"], 1)
     data["lap_fraction"] = round(data["lap_fraction"], 2)
+    for key in (*snap.missing, *(k for k in ("pit_open", "pit_closes", "extra_lap") if not data[k])):
+        data.pop(key, None)                                 # a zero would read as "none"
     driving = {k: v for k, v in style.items() if k != "sheet"}
     driving["setup"] = {row["name"]: row["value"] for row in style["sheet"]}
     return {**data, "strategy": strategy, "driving": driving}
@@ -104,7 +107,7 @@ def tyre_request(question, snap, lang="en"):
     if len(set(found)) != 1:
         return None
     if snap.game != "F1":
-        return "I can't change tyres in Assetto Corsa. Pick them in the pit menu when you stop."
+        return f"I can't change tyres in {snap.game}. Pick them in the pit menu when you stop."
     return f"I can't set that myself. Tell the game: {GAME_PHRASES['en'][found[0]]}."
 
 
@@ -126,10 +129,11 @@ def local_answer(question, snap, plan, style):
     words = set(re.findall(r"[a-z]+", question.lower()))
     has = lambda *options: bool(words & set(options))
     togo, margin = plan.get("laps_to_go"), plan.get("fuel_margin_laps")
+    setups = snap.game == "F1" and not snap.car             # the older F1 games don't share enough for this
     if has("setup", "handling", "understeer", "oversteer", "balance"):
-        return summary(style) if snap.game == "F1" else "I can only work on setups in F1."
+        return summary(style) if setups else "I can only work on setups in F1 24 and F1 25."
     if has("faster", "quicker", "improve", "style", "driving"):
-        if snap.game != "F1":
+        if not setups:
             return style["review"]
         return style["tips"][0] if style["tips"] else summary(style)
     if has("losing", "lose", "lost", "gain", "gained", "corner", "corners", "brake", "braking", "throttle", "coach"):
@@ -146,11 +150,15 @@ def local_answer(question, snap, plan, style):
         text = "The pit window is open. Box this lap, box, box." if snap.lap >= first else \
             f"The plan is to box on lap {first}, lap {last} at the latest." if last > first else f"The plan is to box on lap {first}."
         return text + (f" You'd come out around P{snap.pit_rejoin}." if snap.pit_rejoin else "")
-    if snap.game == "F1" and snap.session in TIMED and has("gap", "gaps", "ahead", "behind", "front", "pole", "rival"):
+    if snap.pit_open and has("box", "pit", "stop", "strategy", "window"):
+        return "The pit window is open." + (f" You can stop until lap {snap.pit_closes}." if snap.pit_closes else "")
+    if "gaps" not in snap.missing and snap.session in TIMED and has("gap", "gaps", "ahead", "behind", "front", "pole", "rival"):
         return standing(snap, plan.get("best_lap_ms"))
     if snap.session in ("practice", "qualifying") and snap.time_left_s > 0 and has("left", "remaining", "long"):
         return f"{snap.time_left_s / 60:.0f} minutes left." if snap.time_left_s >= 120 else f"{count(round(snap.time_left_s), 'second')} left."
     if has("fuel", "petrol", "gas"):
+        if "fuel" in snap.missing:
+            return f"{snap.game} doesn't tell me how much fuel you have."
         if "laps_of_fuel" not in plan:
             return f"{snap.fuel:.1f} {snap.fuel_unit} in the tank. I need a full lap to work out the range."
         text = f"Fuel for {count(plan['laps_of_fuel'], 'lap')}"
@@ -160,6 +168,9 @@ def local_answer(question, snap, plan, style):
             return text + ", just enough."
         return text + (f", {tidy(margin)} more than we need." if margin > 0
                        else f", {tidy(-margin)} short. Lift and coast.")
+    if "wear" in snap.missing and has("box", "pit", "stop", "strategy", "window", "tyre", "tyres", "tire", "tires", "wear", "rubber"):
+        hottest = max(snap.tyre_temp)
+        return f"{snap.game} doesn't tell me how worn the tyres are." + (f" The hottest tyre is {hottest:.0f} degrees." if hottest > 0 else "")
     if has("box", "pit", "stop", "strategy", "window"):
         left = plan.get("laps_until_tyres_worn_out")
         if left is None:
@@ -173,20 +184,26 @@ def local_answer(question, snap, plan, style):
         return (f"Worst tyre is {max(snap.wear):.0f} percent worn, hottest is {max(snap.tyre_temp):.0f} degrees."
                 + (f" {plan['wear_per_lap']:.1f} percent a lap." if "wear_per_lap" in plan else ""))
     if has("gap", "ahead", "behind", "front", "gaps"):
-        if snap.game != "F1":
-            return "Assetto Corsa doesn't give me gaps."
+        if "gaps" in snap.missing:
+            return f"{snap.game} doesn't give me gaps."
         ahead = f"{snap.gap_ahead_s:.1f} to the car ahead" if snap.gap_ahead_s else "Nobody ahead"
         behind = f"{snap.gap_behind_s:.1f} to the car behind" if snap.gap_behind_s else "nobody behind"
         return f"{ahead}, {behind}."
     if has("damage", "wing", "broken"):
+        if "damage" in snap.missing:
+            return f"{snap.game} doesn't tell me about damage."
         return "We have damage: " + ", ".join(snap.damage) + "." if snap.damage else "No damage, car looks good."
     if has("weather", "rain", "wet"):
         if snap.rain_in_min is not None:
             return f"Rain expected in about {count(snap.rain_in_min, 'minute')}." if snap.rain_in_min \
                 else "Rain expected very soon."
+        if snap.weather and "forecast" in snap.missing:
+            return f"It's {snap.weather} right now. {snap.game} doesn't give me a forecast."
         return f"It's {snap.weather}, no rain forecast." if snap.weather else "I don't get weather data here."
     if has("position", "place", "where", "p"):
-        return f"P{snap.position} of {snap.cars}. {drop_zone(snap)}".strip()
+        if not snap.position:
+            return "I don't know your position here."
+        return f"P{snap.position} of {snap.cars}. {drop_zone(snap)}".strip() if snap.cars else f"You're P{snap.position}."
     if has("lap", "laps", "long", "left", "remaining"):
         if has("last", "time", "pace") and not has("left", "remaining"):
             return f"Last lap was {lap_time(snap.last_lap_ms)}." if snap.last_lap_ms > 0 else "No lap time yet."

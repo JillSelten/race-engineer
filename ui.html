@@ -231,6 +231,10 @@ dialog::backdrop { background: rgb(8 20 32 / .5); }
 .field input[type=range] { accent-color: var(--won); width: 100%; }
 .field output { min-width: 52px; text-align: right; font-variant-numeric: tabular-nums; }
 .note { color: var(--muted); font-size: 15px; margin-top: 6px; max-width: 68ch; }
+#game-list { grid-template-columns: 1fr; gap: 2px; margin-top: 8px; max-width: 62ch; }
+#game-list[hidden] { display: none; }
+#game-list dt { color: inherit; margin-top: 8px; }
+#game-list dd { margin: 0; color: var(--muted); text-align: left; font-weight: 400; }
 #topics { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 24px; margin: 12px 0 8px; }
 .end { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 16px 28px 22px; border-top: 1px solid var(--line); }
 #update { width: min(500px, 94vw); }
@@ -282,7 +286,7 @@ dialog::backdrop { background: rgb(8 20 32 / .5); }
         <div id="waiting">
           <h2>Ready when you are</h2>
           <p id="wait-game"></p>
-          <p id="wait-udp">In F1, UDP Telemetry has to be on in Telemetry Settings.</p>
+          <p id="wait-how"></p>
           <div id="demos"><button class="key" id="start-demo">Play a demo race</button><button class="link" id="start-qualifying">or a demo qualifying</button></div>
         </div>
         <div id="numbers" hidden>
@@ -291,7 +295,7 @@ dialog::backdrop { background: rgb(8 20 32 / .5); }
         </div>
       </div>
       <div id="car" hidden>
-        <div><h2>Tyre wear</h2><div id="tyres"></div></div>
+        <div id="tyre-box"><h2 id="tyre-title">Tyre wear</h2><div id="tyres"></div></div>
         <div><h2>Car</h2><dl id="facts"></dl></div>
       </div>
       <p id="caption"></p>
@@ -309,7 +313,7 @@ dialog::backdrop { background: rgb(8 20 32 / .5); }
   <section class="view" id="review" role="tabpanel" aria-labelledby="tab-review" hidden>
     <div id="no-review">
       <h2>No laps to look at yet</h2>
-      <p class="muted">Finish a lap in F1 or Assetto Corsa and it shows up here. You can also play a demo from the Live tab.</p>
+      <p class="muted">Finish a lap in your game and it shows up here. You can also play a demo from the Live tab.</p>
     </div>
     <div id="review-top">
       <select id="session" aria-label="Session"></select>
@@ -343,7 +347,7 @@ dialog::backdrop { background: rgb(8 20 32 / .5); }
   <section class="view" id="records" role="tabpanel" aria-labelledby="tab-records" hidden>
     <div id="no-records">
       <h2>No records yet</h2>
-      <p class="muted">Finish a clean lap in F1 or Assetto Corsa and your best time for that track stays here. Demo laps don't count.</p>
+      <p class="muted">Finish a clean lap in your game and your best time for that track stays here. Demo laps don't count.</p>
     </div>
     <div id="records-top">
       <div class="stat"><span>Laps driven</span><b id="total-laps"></b></div>
@@ -378,8 +382,10 @@ dialog::backdrop { background: rgb(8 20 32 / .5); }
   <h2 id="settings-title">Settings</h2>
   <div id="settings-body" tabindex="-1">
     <section><h3>Game</h3>
-      <div class="field"><label for="s-game">Listen to</label><select id="s-game" data-set="game">
-        <option value="auto">Whichever game is running</option><option value="f1">F1 24 or F1 25</option><option value="ac">Assetto Corsa</option></select></div>
+      <div class="field"><label for="s-game">Listen to</label><select id="s-game" data-set="game"></select></div>
+      <p class="note" id="game-note"></p>
+      <button class="link" id="all-games">What each game needs</button>
+      <dl id="game-list" hidden></dl>
       <div class="field"><label for="s-device">I drive with a</label><select id="s-device" data-set="drive_with"></select></div>
       <div class="field"><label for="s-units">Units</label><select id="s-units" data-set="units">
         <option value="metric">km/h and °C</option><option value="imperial">mph and °F</option></select></div>
@@ -415,7 +421,9 @@ dialog::backdrop { background: rgb(8 20 32 / .5); }
       <div class="field"><label for="w2">F1, box at</label><input type="range" id="w2" data-set="tyre_wear.f1.box" min="15" max="100" step="5"><output></output></div>
       <div class="field"><label for="w3">Assetto, warn me at</label><input type="range" id="w3" data-set="tyre_wear.assetto_corsa.warn" min="1" max="50" step="1"><output></output></div>
       <div class="field"><label for="w4">Assetto, box at</label><input type="range" id="w4" data-set="tyre_wear.assetto_corsa.box" min="2" max="60" step="1"><output></output></div>
-      <p class="note">Percent worn. Assetto Corsa cars wear very differently, so change these to fit your car.</p>
+      <div class="field"><label for="w5">Other games, warn me at</label><input type="range" id="w5" data-set="tyre_wear.other.warn" min="1" max="95" step="1"><output></output></div>
+      <div class="field"><label for="w6">Other games, box at</label><input type="range" id="w6" data-set="tyre_wear.other.box" min="2" max="100" step="1"><output></output></div>
+      <p class="note">Percent worn. Cars and games wear their tyres very differently, so change these to fit yours.</p>
     </section>
     <section><h3>App</h3>
       <div class="field"><label for="s-look">Look</label><select id="s-look" data-set="look">
@@ -486,8 +494,8 @@ function showRace(s) {
   $("waiting").hidden = !!r; $("numbers").hidden = $("car").hidden = !r;
   $("flag").hidden = !(r && r.flag); $("board").classList.toggle("flagged", !!(r && r.flag));
   if (!r) {
-    put("wait-game", overlay ? "I wake up when you drive." : `Start ${{auto: "F1 or Assetto Corsa", f1: "F1", ac: "Assetto Corsa"}[s.game]} and get out on track. I'll pick you up on my own.`);
-    $("wait-udp").hidden = s.game === "ac";
+    put("wait-game", overlay ? "I wake up when you drive." : `Start ${s.start} and get out on track. I'll pick you up on my own.`);
+    put("wait-how", s.how);
     return;
   }
   put("flag", r.flag);
@@ -503,30 +511,35 @@ function showRace(s) {
     if (trial) board.push(r.record ? ["Record", r.record] : ["Last", r.last || "–"]);
     if (trial && r.rival) board.push(["Rival", r.rival]);
   } else {
-    board.push(["Lap", r.lap, r.total_laps ? "of " + r.total_laps : r.session]);
+    board.push(["Lap", r.total_laps ? Math.min(r.lap, r.total_laps) : r.lap, r.total_laps ? "of " + r.total_laps : r.session]);
     if (r.ahead != null) board.push(["Ahead", r.ahead.toFixed(1), r.ahead_name]);
     if (r.behind != null) board.push(["Behind", r.behind.toFixed(1), r.behind_name]);
   }
   $("rows").classList.toggle("four", board.length > 3);
   $("rows").replaceChildren(...board.map(([name, value, note = ""]) => { const row = el("div"); row.append(el("span", name), el("b", value), el("i", note)); return row; }));
+  const lacks = what => r.missing.includes(what), warm = r.temp.some(t => t > (units === "imperial" ? 32 : 0));
+  $("tyre-box").hidden = lacks("wear") && !warm; put("tyre-title", lacks("wear") ? "Tyre temperature" : "Tyre wear");
   $("tyres").replaceChildren(...["Front left", "Front right", "Rear left", "Rear right"].map((name, i) => {
     const worn = r.wear[i], t = el("div", null, "tyre" + (worn >= r.box ? " box" : worn >= r.warn ? " warn" : ""));
     const bar = el("div", null, "bar"), fill = el("div");
     fill.style.width = Math.max(0, 100 - 100 * worn / r.box) + "%";
     bar.append(fill);
     const numbers = el("div");
-    numbers.append(el("b", worn.toFixed(r.box < 20 ? 1 : 0) + "%"), el("small", r.temp[i] + (units === "imperial" ? "°F" : "°C")));
+    const heat = r.temp[i] + (units === "imperial" ? "°F" : "°C");
+    if (lacks("wear")) { numbers.append(el("b", heat)); t.append(el("div", name, "muted"), numbers); return t; }
+    numbers.append(el("b", worn.toFixed(r.box < 20 ? 1 : 0) + "%"), el("small", warm ? heat : ""));
     t.append(el("div", name, "muted"), bar, numbers);
     return t;
   }));
   const p = r.plan, rows = [];
   if (r.last) rows.push(["Last lap", r.last]);
   if (r.best && !trial && !quali) rows.push(["Best lap", r.best]);
-  if (!trial) rows.push(["Fuel", p.laps_of_fuel != null ? p.laps_of_fuel.toFixed(1) + " laps" : r.fuel + " " + r.fuel_unit]);
+  if (!trial && !lacks("fuel")) rows.push(["Fuel", p.laps_of_fuel != null ? p.laps_of_fuel.toFixed(1) + " laps" : r.fuel + " " + r.fuel_unit]);
   if (p.fuel_margin_laps != null) rows.push(["At the finish", (p.fuel_margin_laps >= 0 ? "+" : "−") + Math.abs(p.fuel_margin_laps).toFixed(1) + " laps", p.fuel_margin_laps < 0 ? "bad" : "ok"]);
   if (p.box_lap) rows.push(["Pit window", p.box_latest > p.box_lap ? `Lap ${p.box_lap} to ${p.box_latest}` : `Lap ${p.box_lap}`, r.lap >= p.box_lap ? "bad" : ""]);
+  else if (r.pit_open) rows.push(["Pit window", r.pit_closes ? `Open until lap ${r.pit_closes}` : "Open", "bad"]);
   if (r.tyre) rows.push(["Tyre", r.tyre + (r.tyre_age ? `, ${r.tyre_age} lap${r.tyre_age === 1 ? "" : "s"} old` : ""), "cap"]);
-  rows.push(["Damage", r.damage.length ? r.damage.join(", ") : "None", r.damage.length ? "bad cap" : ""]);
+  if (!lacks("damage")) rows.push(["Damage", r.damage.length ? r.damage.join(", ") : "None", r.damage.length ? "bad cap" : ""]);
   if (r.weather) rows.push(["Weather", r.rain != null ? `Rain in ${r.rain} min` : r.weather, "cap"]);
   facts($("facts"), rows);
 }
@@ -747,7 +760,7 @@ function drawCorners(r) {
   if (!r.sections.length) {
     parts.push(el("p", r.best ? "Do one more clean lap and I can compare your corners." : "None of these laps count yet. Pit stops, out and in laps, safety cars and laps over the track limits are left out.", "muted"));
   } else {
-    const intro = el("div"); intro.append(el("p", `Compared with ${r.against}.` + (r.choice === "race" ? " Times are per lap." : ` ${signed(total)} in total.`) + " Corner numbers are the ones on the map.", "muted"));
+    const intro = el("div"); intro.append(el("p", `Compared with ${r.against}.` + (r.choice === "race" ? " Times are per lap." : ` ${signed(total)} in total.`) + ` Corner numbers are the ones ${$("map").hasChildNodes() ? "on the map" : "under the speed chart"}.`, "muted"));
     parts.push(intro);
     for (const [name, test, order] of groups) {
       const rows = r.sections.filter(test).sort(order), box = el("section");
@@ -826,7 +839,7 @@ async function poll() {
       $("overlay").setAttribute("aria-pressed", s.overlay);
       document.documentElement.dataset.look = s.look;
       showRace(s); showRadio(s.radio); showStyle(s.style);
-      const r = s.race, where = r ? `${r.game}, ${r.track}` : "";
+      const r = s.race, where = r ? [r.game, r.track].filter(Boolean).join(", ") : "";
       put("link", s.demo ? "Demo " + (r ? r.session : "") : s.live ? "Connected to " + where : r ? "Paused, " + where : "No game yet");
       $("stop-demo").hidden = !s.demo; $("demos").hidden = !s.can_demo;
       $("talk").classList.toggle("on", s.listening);
@@ -869,6 +882,12 @@ function pick(to) {
 /* ---- settings */
 async function fillSettings() {
   const s = await api.settings(), v = s.values, value = path => path.split(".").reduce((o, k) => o[k], v);
+  const games = Object.entries(s.games), needs = () => put("game-note", s.games[$("s-game").value][1] || "Nothing to set up for this one.");
+  $("s-game").replaceChildren(...games.map(([id, [name]]) => option(id, name))); $("s-game").oninput = needs;
+  const easy = games.filter(([, [, how]]) => !how).map(([, [name]]) => name);
+  $("game-list").replaceChildren(...games.slice(1).filter(([, [, how]]) => how).flatMap(([, [name, how]]) => [el("dt", name), el("dd", how)]),
+    el("dt", easy.slice(0, -1).join(", ") + " and " + easy.at(-1)), el("dd", "Nothing. Just start the game."));
+  $("all-games").onclick = () => { $("game-list").hidden = !$("game-list").hidden; };
   $("s-device").replaceChildren(...Object.entries(s.devices).map(([id, name]) => option(id, name)));
   $("s-radio").replaceChildren(...Object.entries(s.radio).map(([id, name]) => option(id, name)));
   $("s-language").replaceChildren(...Object.entries(s.languages).map(([id, name]) => option(id, name)));
@@ -893,12 +912,12 @@ async function fillSettings() {
     : "Your engineer now speaks and understands this language. The menus stay in English. The first time, it downloads about 150 MB to understand you.");
   put("claude-note", !v.claude ? "Off. You get simple built-in answers." : s.claude_ready ? "Works when this PC is signed in to the Claude API. Until then you get simple built-in answers."
     : "This PC isn't signed in to the Claude API, so you get simple built-in answers. The README shows how to sign in.");
-  outputs();
+  outputs(); needs();
 }
 function outputs() {
   put("speed-out", Number($("s-speed").value).toFixed(2) + "×");
   put("volume-out", $("s-volume").value === "0" ? "Off" : Math.round($("s-volume").value * 100) + "%");
-  for (const id of ["w1", "w2", "w3", "w4"]) $(id).nextElementSibling.textContent = $(id).value + "%";
+  for (const id of ["w1", "w2", "w3", "w4", "w5", "w6"]) $(id).nextElementSibling.textContent = $(id).value + "%";
 }
 
 /* ---- updates */

@@ -749,7 +749,7 @@ class AccountTest(unittest.TestCase):
         self.assertEqual(settings.personal(cfg)["drive_with"], "keyboard")
         settings.change(cfg, "language", "it")
         self.assertEqual(voice["name"], "im_nicola")
-        for name, value in (("game", "gt7"), ("ai.model", "x"), ("topics.laps", "yes"), ("drive_with", "boat"), ("push_to_talk", "nope"),
+        for name, value in (("game", "gta"), ("ai.model", "x"), ("topics.laps", "yes"), ("drive_with", "boat"), ("push_to_talk", "nope"),
                             ("voice.name", "bm_george")):
             with self.assertRaises((KeyError, ValueError)):
                 settings.change(cfg, name, value)

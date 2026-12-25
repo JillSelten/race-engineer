@@ -166,7 +166,7 @@ def review(session, choice="race", mph=False):
 
 def title(session):
     when = datetime.fromisoformat(session["started"])
-    name = f"{session['track'].replace('_', ' ')}, {session['kind']}"
+    name = f"{(session['track'] or session['game']).replace('_', ' ')}, {session['kind']}"
     return (f"Demo {session['kind']}" if session.get("demo") else name) + f", {when.day} {when:%b %H:%M}"
 
 
@@ -245,6 +245,7 @@ class Recorder:
             return False
         ms = p.last_lap_ms
         # Before the line, on the grid or a flying start, reads as the very end of a lap or as less than nothing.
+        self.session["length"] = self.session["length"] or round(p.length, 1)       # some games need a lap to measure it
         points = list(dropwhile(lambda x: not 0 <= x.fraction <= 0.9, w["points"]))
         if ms <= 0 or len(points) < 50 or points[0].fraction > 0.03 or points[-1].fraction < 0.97:
             return False

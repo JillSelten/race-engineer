@@ -8,7 +8,7 @@ import urllib.request
 
 from accounts import DATA
 
-VERSION = "1.2"             # raise this for every release, see README
+VERSION = "1.3"             # raise this for every release, see README
 LATEST = "https://api.github.com/repos/JillSelten/race-engineer/releases/latest"
 SETUP = "RaceEngineerSetup.exe"
 

@@ -44,12 +44,12 @@ def difference(ms):
 
 def off_the_front(snap, best):
     """How far your best lap is from the next place and from P1. Empty if we don't know."""
-    if not best or snap.position < 2 or not 0 < snap.next_ms <= best:
+    if not best or snap.position < 2 or snap.next_ms > best:
         return ""
-    text = f"{difference(best - snap.next_ms)} off P{snap.position - 1}"
-    if snap.position > 2 and 0 < snap.fastest_ms <= best:
-        text += f", {difference(best - snap.fastest_ms)} off P1"
-    return text + "."
+    parts = [f"{difference(best - snap.next_ms)} off P{snap.position - 1}"] if snap.next_ms else []
+    if (snap.position > 2 or not parts) and 0 < snap.fastest_ms <= best:       # most games only share the time of P1
+        parts.append(f"{difference(best - snap.fastest_ms)} off P1")
+    return ", ".join(parts) + "." if parts else ""
 
 
 def drop_zone(snap):
@@ -78,6 +78,7 @@ class Engineer:
         self.position_said = snap.position if snap else 0
         self.position_since = None
         self.said = {}
+        self.clock_out = 0                          # the lap you were on when the time ran out
 
     # ---- strategy numbers, also handed to the AI
 
@@ -89,7 +90,7 @@ class Engineer:
         return (ideal, latest) if self.stopped_on < ideal <= snap.total_laps and latest >= snap.lap else None
 
     def limits(self, snap):
-        return self.cfg["tyre_wear"]["f1" if snap.game == "F1" else "assetto_corsa"]
+        return self.cfg["tyre_wear"][{"F1": "f1", "Assetto Corsa": "assetto_corsa"}.get(snap.game, "other")]
 
     def laps_to_go(self, snap):
         """Laps left from this exact point on track, or None outside a race."""
@@ -99,7 +100,9 @@ class Engineer:
             return max(0.0, snap.total_laps - snap.lap + 1 - snap.lap_fraction)
         if snap.time_left_s and self.lap_times:
             pace = median(self.lap_times) / 1000
-            return math.ceil(snap.lap_fraction + snap.time_left_s / pace) - snap.lap_fraction
+            return math.ceil(snap.lap_fraction + snap.time_left_s / pace) + snap.extra_lap - snap.lap_fraction
+        if snap.extra_lap and self.clock_out:
+            return max(0.0, self.clock_out + 2 - snap.lap - snap.lap_fraction)
         return None
 
     def strategy(self, snap):
@@ -144,9 +147,13 @@ class Engineer:
                 return []
             self.report_at = None
             hello = f"Radio check, {self.name}." if self.name else "Radio check."
-            return [Call(f"{hello} {snap.session.capitalize()} at {snap.track}. I'm with you.", CHAT)]
+            named = snap.track and not snap.track.startswith("track ")      # Forza only gives a number
+            where = f" {snap.session.capitalize()} at {snap.track}." if named else ""
+            return [Call(f"{hello}{where} I'm with you.", CHAT)]
 
         calls = []
+        if p.time_left_s > 0 >= snap.time_left_s:
+            self.clock_out = snap.lap
         if snap.in_pit or snap.fuel > p.fuel + 0.5:
             self.lap_clean = False
         if max(snap.wear) < max(p.wear) - 1:        # fresh tyres
@@ -206,6 +213,9 @@ class Engineer:
         calls = []
         if snap.to_serve and not snap.in_pit:
             calls.append(Call("You still have a penalty to serve. Come through the pits to serve it.", URGENT, topic="pit"))
+        if snap.pit_open and snap.pit_closes == snap.lap and not snap.in_pit and self._once("window_last", now):
+            self.box_lap = snap.lap
+            calls.append(Call("Last lap of the pit window. Box this lap, box, box.", URGENT, topic="pit"))
         plan = self.pit_plan(snap)
         if not plan or snap.in_pit or self.laps_to_go(replace(snap, lap_fraction=0.0)) == 1:
             return calls
@@ -239,6 +249,8 @@ class Engineer:
             for key in ("window_plan", "window_next", "window_open", "window_last"):
                 self.said.pop(key, None)
             return [Call(f"You're out in P{snap.position}.{took}", topic="pit")] if snap.position else []
+        if snap.pit_open and not p.pit_open:
+            return [Call("The pit window is open.", topic="pit")]
         if self.box_lap == snap.lap == p.lap and p.lap_fraction < 0.8 <= snap.lap_fraction:
             return [Call("Box, box.", URGENT, 4, "pit")]
         return []

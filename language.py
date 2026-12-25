@@ -119,13 +119,13 @@ You lose a little in corner {0}.|Pierdes un poco en la curva {0}.|Tu perds un pe
 Compared with your best lap: {0}.|Comparado con tu mejor vuelta: {0}.|Par rapport à ton meilleur tour : {0}.|Rispetto al tuo miglior giro: {0}.|Comparado com sua melhor volta: {0}.
 I have no telemetry yet.|Todavía no tengo telemetría.|Je n'ai pas encore de télémétrie.|Non ho ancora la telemetria.|Ainda não tenho telemetria.
 Get out on track and I'll pick you up.|Sal a pista y te sigo.|Va en piste et je te suis.|Vai in pista e ti seguo.|Vá para a pista e eu acompanho você.
-I can't change tyres in Assetto Corsa.|No puedo cambiar neumáticos en Assetto Corsa.|Je ne peux pas changer les pneus dans Assetto Corsa.|Non posso cambiare le gomme in Assetto Corsa.|Não posso trocar pneus no Assetto Corsa.
+I can't change tyres in {0}.|No puedo cambiar neumáticos en {0}.|Je ne peux pas changer les pneus dans {0}.|Non posso cambiare le gomme in {0}.|Não posso trocar pneus no {0}.
 Pick them in the pit menu when you stop.|Elígelos en el menú de boxes al parar.|Choisis-les dans le menu des stands à l'arrêt.|Sceglile nel menu dei box quando ti fermi.|Escolha no menu dos boxes quando parar.
 Copy.|Recibido.|Reçu.|Ricevuto.|Copiado.
 That one's for the game, so check the pit menu shows it.|Eso es para el juego, mira que salga en el menú de boxes.|Ça, c'est pour le jeu, vérifie le menu des stands.|Quello è per il gioco, controlla il menu dei box.|Esse é para o jogo, confira no menu dos boxes.
 I can't set that myself.|Yo no puedo cambiarlo.|Je ne peux pas le faire moi-même.|Non posso farlo io.|Eu não consigo mudar isso.
 Tell the game: {0}.|Dile al juego: {0}.|Dis au jeu : {0}.|Di' al gioco: {0}.|Diga ao jogo: {0}.
-I can only work on setups in F1.|Solo puedo trabajar los reglajes en F1.|Je ne peux travailler les réglages que dans F1.|Posso lavorare sull'assetto solo in F1.|Só posso trabalhar no acerto no F1.
+I can only work on setups in F1 24 and F1 25.|Solo puedo trabajar los reglajes en F1 24 y F1 25.|Je ne peux travailler les réglages que dans F1 24 et F1 25.|Posso lavorare sull'assetto solo in F1 24 e F1 25.|Só posso trabalhar no acerto no F1 24 e no F1 25.
 {0} {1} in the tank.|{0} {1} en el depósito.|{0} {1} dans le réservoir.|{0} {1} nel serbatoio.|{0} {1} no tanque.
 I need a full lap to work out the range.|Necesito una vuelta completa para calcular.|Il me faut un tour complet pour calculer.|Mi serve un giro completo per calcolare.|Preciso de uma volta completa para calcular.
 Fuel for {0} lap[/s].|Combustible para [una vuelta/{0} vueltas].|Du carburant pour [un tour/{0} tours].|Carburante per [un giro/{0} giri].|Combustível para [uma volta/{0} voltas].
@@ -138,7 +138,15 @@ Tyres should make it to the end.|Los neumáticos deberían llegar al final.|Les 
 No stop needed for wear.|No hace falta parar por desgaste.|Pas besoin d'arrêt pour l'usure.|Nessuna sosta necessaria per l'usura.|Não precisa parar por desgaste.
 Worst tyre is {0} percent worn, hottest is {1} degrees.|El peor neumático está gastado al {0} por ciento, el más caliente a {1} grados.|Le pire pneu est usé à {0} pour cent, le plus chaud est à {1} degrés.|La gomma peggiore è consumata al {0} per cento, la più calda è a {1} gradi.|O pior pneu está {0} por cento gasto, o mais quente a {1} graus.
 {0} percent a lap.|{0} por ciento por vuelta.|{0} pour cent par tour.|{0} per cento al giro.|{0} por cento por volta.
-Assetto Corsa doesn't give me gaps.|Assetto Corsa no me da las distancias.|Assetto Corsa ne me donne pas les écarts.|Assetto Corsa non mi dà i distacchi.|O Assetto Corsa não me dá as distâncias.
+{0} doesn't give me gaps.|{0} no me da las distancias.|{0} ne me donne pas les écarts.|{0} non mi dà i distacchi.|{0} não me dá as distâncias.
+{0} doesn't give me a forecast.|{0} no me da previsión del tiempo.|{0} ne me donne pas de prévisions météo.|{0} non mi dà previsioni meteo.|{0} não me dá previsão do tempo.
+{0} doesn't tell me how worn the tyres are.|{0} no me dice cuánto se han gastado los neumáticos.|{0} ne me dit pas à quel point les pneus sont usés.|{0} non mi dice quanto sono consumate le gomme.|{0} não me diz quanto os pneus gastaram.
+{0} doesn't tell me how much fuel you have.|{0} no me dice cuánto combustible tienes.|{0} ne me dit pas combien de carburant il te reste.|{0} non mi dice quanto carburante hai.|{0} não me diz quanto combustível você tem.
+{0} doesn't tell me about damage.|{0} no me informa de los daños.|{0} ne me donne pas les dégâts.|{0} non mi segnala i danni.|{0} não me informa os danos.
+The hottest tyre is {0} degrees.|El neumático más caliente está a {0} grados.|Le pneu le plus chaud est à {0} degrés.|La gomma più calda è a {0} gradi.|O pneu mais quente está a {0} graus.
+It's {0} right now.|Ahora mismo: {0}.|En ce moment : {0}.|In questo momento: {0}.|Neste momento: {0}.
+You can stop until lap {0}.|Puedes parar hasta la vuelta {0}.|Tu peux t'arrêter jusqu'au tour {0}.|Puoi fermarti fino al giro {0}.|Você pode parar até a volta {0}.
+I don't know your position here.|Aquí no sé tu posición.|Je ne connais pas ta position ici.|Qui non conosco la tua posizione.|Aqui não sei a sua posição.
 We have damage: {0}.|Tenemos daños: {0}.|On a des dégâts : {0}.|Abbiamo danni: {0}.|Temos danos: {0}.
 We have {0}.|Tenemos {0}.|On a {0}.|Abbiamo {0}.|Temos {0}.
 No damage, car looks good.|Sin daños, el coche está bien.|Pas de dégâts, la voiture va bien.|Nessun danno, la macchina è a posto.|Sem danos, o carro está bem.
@@ -244,6 +252,7 @@ left side|lado izquierdo|côté gauche|lato sinistro|lado esquerdo
 right side|lado derecho|côté droit|lato destro|lado direito
 centre|centro|centre|centro|centro
 clear|despejado|dégagé|sereno|limpo
+dry|seco|sec|asciutto|seco
 light cloud|algo nublado|peu nuageux|poco nuvoloso|poucas nuvens
 overcast|nublado|couvert|coperto|nublado
 light rain|lluvia débil|pluie légère|pioggia leggera|chuva fraca
@@ -251,6 +260,9 @@ heavy rain|lluvia fuerte|forte pluie|pioggia forte|chuva forte
 storm|tormenta|orage|temporale|tempestade
 kilos|kilos|kilos|chili|quilos
 litres|litros|litres|litri|litros
+percent|por ciento|pour cent|per cento|por cento
+aero|aerodinámica|aérodynamique|aerodinamica|aerodinâmica
+suspension|suspensión|suspension|sospensioni|suspensão
 {0} from {1} to {2}|{0} de {1} a {2}|{0} de {1} à {2}|{0} da {1} a {2}|{0} de {1} para {2}
 braked {0} m too late|frenaste {0} m demasiado tarde|freiné {0} m trop tard|hai frenato {0} m troppo tardi|freou {0} m tarde demais
 braked {0} m earlier|frenaste {0} m antes|freiné {0} m plus tôt|hai frenato {0} m prima|freou {0} m antes

@@ -1,4 +1,4 @@
-"""AI race engineer for F1 24 / F1 25 and Assetto Corsa. Run: python main.py"""
+"""AI race engineer for F1, Assetto Corsa and other racing games. Run: python main.py"""
 import base64
 import copy
 import ctypes
@@ -18,11 +18,12 @@ from accounts import DATA, Accounts
 from brain import Brain
 from coach import Coach
 from engineer import NORMAL, TIMED, TOPICS, URGENT, Engineer, lap_time
+from games import GAMES, sources
 from language import ENGLISH_NAMES, LANGUAGES, command, translate
 from records import Records
 from review import Recorder, brief, review, title
 from style import Style
-from telemetry import ACSource, F1Source
+from telemetry import ACSource, DriveSample, F1Source
 from voice import (DEVICES, RADIO, RATE, VOICES, Ears, Speaker, binding_down, binding_name, guess_device,
                    learn_binding, record_while, sound_devices, voices_for)
 
@@ -32,9 +33,12 @@ PREVIEW = "Radio check. Box this lap for softs, you're doing a great job."
 
 
 class App:
-    def __init__(self, defaults, f1, ac, accounts):
+    def __init__(self, defaults, f1, ac, accounts, others=()):
         self.defaults, self.cfg = defaults, copy.deepcopy(defaults)
-        self.f1, self.ac, self.accounts = f1, ac, accounts
+        self.f1, self.accounts = f1, accounts
+        self.sources = [*others, ac]                 # every game except F1, in the order to look for them
+        if f1:
+            f1.guests = [game for game in others if hasattr(game, "takes")]
         self.lock = threading.RLock()                # telemetry loop against signing in and out
         self.radio, self.next_id = deque(maxlen=200), 0
         self.radio_lock = threading.Lock()
@@ -223,12 +227,18 @@ class App:
             snap = self.f1.poll()                    # always read, so old packets don't pile up
             points = list(self.f1.decoder.samples)
             self.f1.decoder.samples.clear()
-        if game == "ac" or not self.driver:
+        if game not in ("auto", "f1") or not self.driver:
             snap, points = None, []
-        if self.driver and game != "f1" and not snap:
-            snap = self.ac.poll()
-            points += self.ac.samples
-        self.ac.samples.clear()
+        for source in self.sources:
+            # Gran Turismo listens on the network, so only when it's chosen. Assetto Corsa and Competizione
+            # look the same from the outside, so choosing either one finds both.
+            wanted = game == source.id or (game == "auto" and source.id != "gt7") or {game, source.id} == {"ac", "acc"}
+            if self.driver and wanted and not snap:
+                snap = source.poll()
+                points += source.samples
+            else:
+                source.stop()
+            source.samples.clear()
         return snap, points
 
     def tick(self):
@@ -240,7 +250,7 @@ class App:
             self.brief = self._brief()
         for p in points:
             if self.recorder.feed(p):
-                if self.recorder is self.my_recorder:
+                if self.recorder is self.my_recorder and self.recorder.session["track"]:     # no name, no record
                     self.records.add(self.recorder.session, self.recorder.session["laps"][-1], snap.car if snap else "")
                 self.review_version += 1
                 self.brief = self._brief()
@@ -248,11 +258,11 @@ class App:
             self.call(self.coach.feed(p), NORMAL, 4)
             if p.session in TIMED:
                 self.call(self.coach.split(p), NORMAL, 4, "laps")
-            if p.game == "F1":
+            if isinstance(p, DriveSample):
                 self.learn_style(p)
         if snap:
             now = time.monotonic()
-            if not self.demo_stop:                   # F1 only shares your record in time trial, Assetto Corsa never does
+            if not self.demo_stop and snap.track:    # F1 only shares your record in time trial, the other games never do
                 snap.record_ms = snap.record_ms or self.records.best(snap.game, snap.track, snap.car)
             for call in self.engineer.update(snap, now):
                 self.call(call.text, call.priority, call.ttl, call.topic)
@@ -379,7 +389,8 @@ class Api:
 
     def state(self, since):
         app, s = self._app, self._app.snap
-        problem = self._problem or (app.f1.decoder.problem if app.f1 else "") or ""
+        problem = self._problem or (app.f1.decoder.problem if app.f1 else "") or next((s.problem for s in app.sources if s.problem), "")
+        game = app.cfg["game"]
         quiet = 'Your engineer is quiet. Say "talk to me" to hear everything again.' if app.quiet else ""
         out = {"driver": app.name, "updating": self._updating,
                "notices": [n for n in (problem, app.speaker.status, app.ears_status, quiet) if n]}
@@ -407,6 +418,7 @@ class Api:
                 "wear": [round(w, 1) for w in s.wear], "temp": [round(hot(t)) for t in s.tyre_temp],
                 "warn": limits["warn"], "box": limits["box"], "tyre": s.tyre, "tyre_age": s.tyre_age,
                 "damage": list(s.damage), "weather": s.weather, "rain": s.rain_in_min,
+                "missing": s.missing, "pit_open": s.pit_open, "pit_closes": s.pit_closes,
                 "flag": s.safety_car or (s.flag + " flag" if s.flag in ("yellow", "blue", "black", "chequered") else ""),
             }
         with app.radio_lock:
@@ -416,7 +428,9 @@ class Api:
                 "listening": app.listening, "style": app.report,
                 "talk": binding_name(app.cfg["push_to_talk"], app.cfg["drive_with"]),
                 "review": [app.review_version, current["id"] if current and current["laps"] else None],
-                "look": app.cfg["look"], "overlay": app.cfg["overlay"], "units": app.cfg["units"], "game": app.cfg["game"], "can_demo": app.f1 is not None}
+                "look": app.cfg["look"], "overlay": app.cfg["overlay"], "units": app.cfg["units"], "can_demo": app.f1 is not None,
+                "start": {"auto": "your game", "f1": "F1"}.get(game, GAMES[game][0]),
+                "how": "F1 and a few other games need a setting turned on first. You can find it under Settings, Game." if game == "auto" else GAMES[game][1]}
 
     def ask(self, text):
         if self._app.driver and text.strip():
@@ -469,7 +483,7 @@ class Api:
             print(f"[voice] {e!r}")
             speakers, microphones = [], []
         values = settings.personal(self._app.cfg)
-        return {"values": values, "devices": DEVICES, "radio": RADIO, "languages": LANGUAGES, "topics": TOPICS, "speakers": speakers,
+        return {"values": values, "games": GAMES, "devices": DEVICES, "radio": RADIO, "languages": LANGUAGES, "topics": TOPICS, "speakers": speakers,
                 "voices": {v: VOICES[v] for v in voices_for(values["language"])}, "microphones": microphones,
                 "claude_ready": self._app.brain.client is not None, "version": updates.VERSION}
 
@@ -580,7 +594,7 @@ def main():
         print(e)
         problem = f"F1 is off because another app is using port {port}. Close it and restart Race Engineer."
     accounts = Accounts()
-    app = App(cfg, f1, ACSource(), accounts)
+    app = App(cfg, f1, ACSource(), accounts, sources())
     if driver := accounts.remembered():
         app.sign_in(driver)
     api = Api(app, problem)
