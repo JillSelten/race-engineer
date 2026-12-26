@@ -29,6 +29,7 @@ and more. Windows only.
 - **Race news (F1):** fastest laps, who's out, red flags and your reaction time at the start.
 - **Team radio:** a beep before each message, or a real radio tone. Say "say that again", "be quiet" or "talk to me".
 - **Share it:** save a review as a picture with your lap time, track map and corners.
+- **On your phone:** your results, records and advice on an iPhone or Android phone. See [below](#on-your-phone).
 - **Drivers:** everyone signs in with their own name and keeps their own settings, laps and reviews.
 
 ## Start
@@ -90,6 +91,19 @@ over your network, also from a console:
 You hear your engineer from the PC, and the talk button is a key or a controller on the PC. The overlay and the radar show on the PC's
 screen, not on your TV. Gran Turismo 7 on a PlayStation works too, see the table. Not tested with a real console yet.
 
+## On your phone
+
+A page that you put on your home screen, so there's nothing to install from an app store:
+
+1. In the app: Settings > Phone, tick "Show my results and advice on my phone". If Windows asks, let Race Engineer use your network.
+2. Put your phone on the same Wi-Fi as the PC, scan the code with its camera and open the link.
+3. In the phone's browser menu, choose Add to Home Screen.
+
+It works while Race Engineer is open on the PC and you're signed in, and shows a new lap within a few seconds. The phone can only look, not
+change anything. It's off until you turn it on, and nothing leaves your own network. The page isn't encrypted, so use it on a network you
+trust: whoever has your code there can see your results. "Make a new code" shuts out phones with the old one. If the page can't find your PC
+any more, its address has probably changed: scan the code again. Not tested on a real phone yet, only at the size of one.
+
 ## Changing tyres by voice (F1)
 
 The engineer can't control the game, but F1 has its own voice commands. Turn them on in the game's settings, then say
@@ -121,7 +135,7 @@ To run without installing, install [Python 3.13](https://www.python.org/download
 
 To release a new version: raise `VERSION` in `updates.py`, run the tests and `build.ps1`, commit and push, then
 
-    gh release create v1.7 dist/RaceEngineerSetup.exe --title "Race Engineer 1.7" --notes "What's new"
+    gh release create v1.8 dist/RaceEngineerSetup.exe --title "Race Engineer 1.8" --notes "What's new"
 
 Every installed app offers that release at its next start. The app checks the download against the SHA-256 that GitHub shows for it.
 
@@ -129,7 +143,8 @@ Every installed app offers that release at its next start. The app checks the do
 
 The voice is [Kokoro](https://github.com/thewh1teagle/kokoro-onnx), which uses phonemizer and eSpeak NG (both GPLv3). The Dutch voices are from
 [Piper](https://huggingface.co/rhasspy/piper-voices) (CC0). Speech recognition is
-[faster-whisper](https://github.com/SYSTRAN/faster-whisper) (MIT). The window is [pywebview](https://pywebview.flowrl.com) (BSD).
+[faster-whisper](https://github.com/SYSTRAN/faster-whisper) (MIT). The window is [pywebview](https://pywebview.flowrl.com) (BSD), and the scan code comes
+from [segno](https://github.com/heuer/segno) (BSD).
 
 ## Licence
 

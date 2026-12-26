@@ -22,6 +22,7 @@ from engineer import NORMAL, TIMED, TOPICS, URGENT, Engineer, lap_time
 from games import GAMES, sources
 from language import ENGLISH_NAMES, LANGUAGES, command, translate
 from names import shown_name
+from phone import Phone, scan_code
 from radar import Radar
 from records import Records
 from review import Recorder, brief, review, title
@@ -55,6 +56,7 @@ class App:
         self.driver = self.name = None
         self.boards, self.board_moved = {}, 0
         self.spotter = Spotter()
+        self.phone = Phone(self)
         self._clear()
 
     def _clear(self):
@@ -105,6 +107,7 @@ class App:
         self.brain.connect()
         self.prepare_shouts()
         self.show_boards()
+        self.phone.follow()
 
     def prepare_shouts(self):
         self.speaker.shouts = [translate(text, self.cfg["language"]) for text in SHOUTS]
@@ -116,6 +119,7 @@ class App:
             self.driver = self.name = None
             self._clear()
         self.show_boards()
+        self.phone.follow()
 
     def _records(self, path):
         first_time, records = not path.exists(), Records(path)
@@ -401,12 +405,16 @@ class App:
                     known[session_id] = self.titles[session_id]
         return sorted(known.items(), reverse=True)
 
-    def open_review(self, session_id, choice):
+    def session(self, session_id):
         for r in (self.demo_recorder, self.my_recorder):
             session = r.load(session_id) if r else None
             if session:
-                return review({**session, "laps": list(session["laps"])}, choice, self.cfg["units"] == "imperial")
+                return {**session, "laps": list(session["laps"])}
         return None
+
+    def open_review(self, session_id, choice):
+        session = self.session(session_id)
+        return review(session, choice, self.cfg["units"] == "imperial") if session else None
 
 
 def my_address():
@@ -507,6 +515,7 @@ class Api:
                 "listening": app.listening, "style": app.report,
                 "talk": binding_name(app.cfg["push_to_talk"], app.cfg["drive_with"]),
                 "review": [app.review_version, current["id"] if current and current["laps"] else None],
+                "phone": app.phone.problem or (time.monotonic() - app.phone.seen < 15 if app.phone.seen else None),
                 "look": app.cfg["look"], "overlay": app.cfg["overlay"], "radar": app.cfg["radar"], "units": app.cfg["units"], "can_demo": app.f1 is not None,
                 "start": {"auto": "your game", "f1": "F1"}.get(game, GAMES[game][0]),
                 "how": "F1 and a few other games need a setting turned on first. You can find it under Settings, Game." if game == "auto" else GAMES[game][1]}
@@ -561,11 +570,13 @@ class Api:
         except Exception as e:
             print(f"[voice] {e!r}")
             speakers, microphones = [], []
-        values = settings.personal(self._app.cfg)
+        values, address = settings.personal(self._app.cfg), my_address()
+        link = self._app.phone.link(address) if address and self._app.phone.server else ""
         return {"values": values, "games": GAMES, "devices": DEVICES, "radio": RADIO, "languages": LANGUAGES, "topics": TOPICS, "speakers": speakers,
                 "voices": {v: VOICES[v] for v in voices_for(values["language"])}, "microphones": microphones,
                 "claude_ready": self._app.brain.client is not None, "version": updates.VERSION,
-                "address": my_address(), "port": self._app.cfg["f1_udp"]["port"]}
+                "address": address, "port": self._app.cfg["f1_udp"]["port"],
+                "phone": {"link": link, "code": scan_code(link)} if link else None}
 
     def change(self, name, value):
         try:
@@ -582,6 +593,12 @@ class Api:
             self._app.show_board(name.partition("_")[0])
         elif name == "language":
             self._app.prepare_shouts()
+        elif name == "phone":
+            self._app.phone.follow()
+        self._save()
+
+    def new_phone_code(self):
+        self._app.phone.new_key()
         self._save()
 
     def _save(self):

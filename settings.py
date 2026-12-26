@@ -1,5 +1,6 @@
 """What a driver can change, and which values are allowed. config.json holds the defaults for new drivers."""
 import copy
+import re
 
 from engineer import TOPICS
 from games import GAMES
@@ -7,7 +8,7 @@ from language import LANGUAGES
 from voice import DEVICES, RADIO, VOICES, binding_name, voices_for
 
 RADAR = {"small": (150, 225), "normal": (200, 300), "large": (270, 405)}      # size on the screen
-SHARED = ("f1_udp", "ai", "whisper_model")          # the same for every driver on this PC
+SHARED = ("f1_udp", "phone_server", "ai", "whisper_model")          # the same for every driver on this PC
 
 
 def _one_of(*allowed):
@@ -33,6 +34,13 @@ def _switch(value):
     return value
 
 
+def _key(value):
+    """The secret part of the phone's link, or nothing yet."""
+    if not re.fullmatch(r"[0-9a-f]{16}|", value):
+        raise ValueError("Not a key")
+    return value
+
+
 def _spot(value):
     """Where the overlay or the radar is on the screen, or None for the usual place."""
     if value is None:
@@ -47,6 +55,7 @@ ALLOWED = {
     "game": _one_of(*GAMES), "console": _switch, "drive_with": _one_of(*DEVICES),
     "look": _one_of("auto", "light", "dark"), "units": _one_of("metric", "imperial"), "claude": _switch,
     "overlay": _switch, "overlay_at": _spot, "radar": _switch, "radar_at": _spot, "radar_size": _one_of(*RADAR),
+    "phone": _switch, "phone_key": _key,
     "voice.radio": _one_of(*RADIO),
     "voice.name": _one_of(*VOICES), "voice.speed": _between(0.7, 1.5), "voice.volume": _between(0, 1),
     "voice.output": str, "voice.input": str, "voice.ready": _switch,

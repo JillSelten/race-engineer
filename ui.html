@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Race Engineer</title>
 <style>
 /* The look comes from a pit board: one big blue board with yellow numbers, everything else stays quiet.
@@ -16,6 +17,10 @@
   --other: light-dark(#a87400, #ffd84a);
   --lost: light-dark(#d23b3c, #eb6263); --lost-little: light-dark(#e59a97, #9c4a50);
   --won: light-dark(#257de0, #338ced); --won-little: light-dark(#8fb8e6, #2f649c); --same: light-dark(#a9b4bd, #4a5d6e);
+}
+@supports not (color: light-dark(#fff, #000)) {      /* phones from before 2024 get the dark look */
+  :root { --ground: #101b26; --ink: #e8eef3; --muted: #97a7b5; --line: #2a3b4b; --field: #182735; --track: #26394a; --board: #174a76; --board-soft: #b3cde2;
+    --alert: #ff8a75; --good: #56cf9f; --other: #ffd84a; --lost: #eb6263; --lost-little: #9c4a50; --won: #338ced; --won-little: #2f649c; --same: #4a5d6e; }
 }
 :root[data-look=light] { color-scheme: light; }
 :root[data-look=dark] { color-scheme: dark; }
@@ -118,7 +123,7 @@ dt { color: var(--muted); } dd { text-align: right; font-variant-numeric: tabula
 
 /* Review */
 #review, #records { grid-template-rows: auto 1fr; gap: 18px; }
-#review-top, #records-top { display: flex; align-items: end; gap: 14px 40px; flex-wrap: wrap; }
+#review-top, #records-top { display: flex; align-items: end; gap: 14px 28px; flex-wrap: wrap; }
 select { background: var(--field); border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; min-width: 0; }
 .stat span { display: block; color: var(--muted); font-size: 15px; }
 .stat b { font-size: 26px; line-height: 1.15; font-weight: 600; }
@@ -144,7 +149,7 @@ select { background: var(--field); border: 1px solid var(--line); border-radius:
 .legend { display: flex; flex-wrap: wrap; gap: 4px 18px; font-size: 14px; color: var(--muted); }
 .legend span::before { content: ""; display: inline-block; width: 16px; height: var(--thick, 8px); border-radius: 2px; background: var(--c); margin-right: 7px; vertical-align: middle; }
 #speed-box { position: relative; }
-#speed { width: 100%; height: 170px; display: block; margin-top: 6px; touch-action: none; }
+#speed { width: 100%; height: 170px; display: block; margin-top: 6px; touch-action: pan-y; }
 #speed path { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
 #speed text { font-size: 13px; fill: var(--muted); font-variant-numeric: tabular-nums; }
 #speed .grid { stroke: var(--line); stroke-width: 1; }
@@ -218,6 +223,48 @@ table { width: 100%; border-collapse: collapse; margin-top: 8px; }
 td { padding: 6px 0; border-bottom: 1px solid var(--line); } td:last-child { text-align: right; font-variant-numeric: tabular-nums; }
 tr.new td { font-weight: 600; } tr.new td:last-child { color: var(--good); }
 
+/* The phone gets this same page too: the review, the records and the advice in one column, with the tabs under your thumb. */
+html[data-phone], [data-phone] body { height: auto; overflow: visible; -webkit-text-size-adjust: 100%; }
+[data-phone] #app { height: auto; min-height: 100vh; padding: max(14px, env(safe-area-inset-top)) 16px calc(92px + env(safe-area-inset-bottom)); }
+[data-phone] :is(header > :not(nav), #tab-race, #save-picture, #picture-note, #to-phone, #records-body > div:first-child > h2, #review-body > div:first-child > h2) { display: none; }
+[data-phone] :is(header, #charts, #charts > div, #setup > div) { display: contents; }
+[data-phone] nav { position: fixed; inset: auto 0 0; z-index: 3; display: grid; grid-template-columns: repeat(3, 1fr); gap: 0; background: var(--board); padding-bottom: env(safe-area-inset-bottom); }
+[data-phone] nav button { height: 60px; padding: 0 0 4px; font-size: 18px; color: var(--board-soft); border: 0; border-top: 4px solid transparent; }
+[data-phone] nav button[aria-selected=true] { color: var(--marker); }
+[data-phone] .notices:not(:empty) { background: var(--marker); color: #14212e; border-radius: 10px; padding: 11px 14px; }
+[data-phone] main { display: block; }
+[data-phone] .view, [data-phone] :is(#review-body, #records-body) { display: flex; flex-direction: column; gap: 20px; }
+[data-phone] :is(#review-body, #records-body) > div { overflow: visible; min-width: 0; padding: 0; }
+[data-phone] #review-top { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; background: var(--board); color: var(--chalk); border-radius: 14px; padding: 14px 16px 16px; }
+[data-phone] #session { grid-column: 1 / -1; background: var(--board); border-color: rgb(255 255 255 / .35); padding: 11px 10px; }
+[data-phone] #review-top .stat span { color: var(--board-soft); }
+[data-phone] #review-top .stat:nth-child(2) { grid-column: 1 / -1; }
+[data-phone] #review-top .stat:nth-child(2) b, [data-phone] #record-time { font-size: min(20vw, 92px); line-height: 1; font-weight: 700; font-stretch: 75%; color: var(--marker); font-variant-numeric: tabular-nums; }
+[data-phone] .pick { display: flex; gap: 8px; overflow-x: auto; margin: 0 -16px; padding: 2px 16px 4px; scrollbar-width: none; }
+[data-phone] .pick button { flex: none; grid-template-columns: 1fr; align-content: start; min-width: 104px; padding: 9px 12px; background: var(--field); border: 1px solid var(--line); border-radius: 10px; }
+[data-phone] .pick button[aria-pressed=true] { background: var(--board); border-color: var(--board); }
+[data-phone] .pick b:empty { display: none; }
+[data-phone] #map { order: 1; flex: none; height: 230px; background: var(--ground); }
+[data-phone] #map-legend { order: 2; margin-top: -10px; }
+[data-phone] #corners { order: 3; }
+[data-phone] .corner { padding: 12px 2px; }
+[data-phone] #speed-box { order: 4; }
+[data-phone] #speed-box h2 { margin: 0 !important; }
+@media (min-height: 600px) {        /* the map stays in sight while you go through the corners */
+  [data-phone] #map { position: sticky; top: 0; z-index: 2; width: calc(100% + 32px); margin: 0 -16px; }
+}
+[data-phone] #records-top { order: 1; justify-content: space-between; gap: 14px; }
+[data-phone] #record { gap: 24px; }
+[data-phone] #record-board { padding: 16px; }
+[data-phone] #setup { gap: 28px; }
+[data-phone] #changes-box { order: 1; }
+[data-phone] #tips-box { order: 2; }
+[data-phone] #balance-box { order: 3; }
+[data-phone] #traits-box { order: 4; } [data-phone] #traits > p { margin-top: 6px; }
+[data-phone] #sheet-box { order: 5; }
+#say { font-size: 24px; line-height: 1.3; font-weight: 600; }
+#say-from { margin-bottom: 6px; }
+
 /* Settings */
 dialog { margin: auto; width: min(760px, 94vw); max-height: 92vh; border: 0; border-radius: 14px; padding: 0; background: var(--ground); color: var(--ink); box-shadow: 0 24px 80px rgb(8 20 32 / .45); }
 dialog[open] { display: grid; grid-template-rows: auto 1fr auto; }
@@ -235,6 +282,10 @@ dialog::backdrop { background: rgb(8 20 32 / .5); }
 #game-list[hidden] { display: none; }
 #game-list dt { color: inherit; margin-top: 8px; }
 #game-list dd { margin: 0; color: var(--muted); text-align: left; font-weight: 400; }
+#phone-on { display: grid; grid-template-columns: 190px 1fr; gap: 20px; align-items: start; margin-top: 12px; }
+#phone-on ol { padding-left: 20px; display: grid; gap: 8px; }
+#phone-code { width: 190px; height: 190px; background: #fff; border-radius: 8px; }
+#phone-status { font-weight: 600; margin: 12px 0; }
 #topics { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 24px; margin: 12px 0 8px; }
 .end { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 16px 28px 22px; border-top: 1px solid var(--line); }
 #update { width: min(500px, 94vw); }
@@ -314,7 +365,7 @@ dialog::backdrop { background: rgb(8 20 32 / .5); }
   <section class="view" id="review" role="tabpanel" aria-labelledby="tab-review" hidden>
     <div id="no-review">
       <h2>No laps to look at yet</h2>
-      <p class="muted">Finish a lap in your game and it shows up here. You can also play a demo from the Live tab.</p>
+      <p class="muted" id="how-review">Finish a lap in your game and it shows up here. You can also play a demo from the Live tab.</p>
     </div>
     <div id="review-top">
       <select id="session" aria-label="Session"></select>
@@ -322,7 +373,7 @@ dialog::backdrop { background: rgb(8 20 32 / .5); }
       <div class="stat"><span>Typical lap</span><b id="stat-typical"></b></div>
       <div class="stat" title="Your fastest time through every corner, added up"><span>Best corners together</span><b id="stat-ideal"></b></div>
       <div class="stat" id="stat-places-box"><span>Start to finish</span><b id="stat-places"></b></div>
-      <button class="plain" id="save-picture">Save as picture</button><span id="picture-note" role="status"></span>
+      <button class="plain" id="save-picture">Save as picture</button><button class="plain" id="to-phone">On your phone</button><span id="picture-note" role="status"></span>
     </div>
     <div id="review-body">
       <div><h2>Laps</h2><div id="laps" class="pick"></div></div>
@@ -367,12 +418,13 @@ dialog::backdrop { background: rgb(8 20 32 / .5); }
 
   <section class="view" id="setup" role="tabpanel" aria-labelledby="tab-setup" hidden>
     <div>
-      <section><h2>How you drive</h2><div id="traits"></div></section>
+      <section id="say-box" hidden><p id="say-from" class="muted"></p><p id="say"></p></section>
+      <section id="traits-box"><h2>How you drive</h2><div id="traits"></div></section>
       <section id="balance-box"><h2>How the car feels</h2><dl id="balance"></dl></section>
       <section id="tips-box"><h2>Where you can find time</h2><ul id="tips"></ul></section>
     </div>
     <div>
-      <section><h2 id="changes-title">Setup changes</h2><p id="verdict"></p><ul id="changes"></ul><p id="changes-note" class="muted"></p></section>
+      <section id="changes-box"><h2 id="changes-title">Setup changes</h2><p id="verdict"></p><ul id="changes"></ul><p id="changes-note" class="muted"></p></section>
       <section id="sheet-box"><h2>Full setup</h2><table><tbody id="sheet"></tbody></table></section>
     </div>
   </section>
@@ -398,6 +450,20 @@ dialog::backdrop { background: rgb(8 20 32 / .5); }
         <option value="small">Small</option><option value="normal">Normal</option><option value="large">Large</option></select></div>
       <p class="note">You only see cars within a second of you. The one behind you is green, then orange, and red when it's right there. Cars in front are grey.</p>
       <p class="note">Drag the board and the radar where you want them. If you can't see them in the game, set the game to windowed or borderless.</p>
+    </section>
+    <section id="phone-section"><h3>Phone</h3>
+      <label class="tick" style="margin-top:8px"><input type="checkbox" data-set="phone">Show my results and advice on my phone</label>
+      <p class="note" id="phone-problem" role="alert"></p>
+      <div id="phone-on">
+        <svg id="phone-code" role="img" aria-label="Code to scan with your phone"></svg>
+        <div>
+          <ol><li>If Windows asks, let Race Engineer use your network.</li><li>Put your phone on the same Wi-Fi as this PC.</li><li>Scan the code with your phone's camera and open the link.</li>
+            <li>In your phone's browser menu, choose Add to Home Screen to keep it as an app.</li></ol>
+          <p id="phone-status" role="status"></p>
+          <button class="plain" id="phone-new">Make a new code</button>
+        </div>
+      </div>
+      <p class="note">It works while Race Engineer is open and you're signed in. Anyone on your network who has your code can see your results, but can't change anything. A new code shuts out phones that have the old one.</p>
     </section>
     <section><h3>Voice</h3>
       <div class="field"><label for="s-language">Language</label><select id="s-language" data-set="language"></select></div>
@@ -457,7 +523,7 @@ const el = (tag, text, cls) => { const e = document.createElement(tag); if (text
 const svg = (tag, attrs, text) => { const e = document.createElementNS("http://www.w3.org/2000/svg", tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (text != null) e.textContent = text; return e; };
 const put = (id, text) => { if ($(id).textContent !== text) $(id).textContent = text; };
 const option = (value, name) => { const o = el("option", name); o.value = value; return o; };
-const overlay = "overlay" in document.documentElement.dataset, date = iso => { const d = new Date(iso); return `${d.getDate()} ${d.toLocaleString("en", {month: "short"})} ${d.getFullYear()}`; };
+const overlay = "overlay" in document.documentElement.dataset, phone = "phone" in document.documentElement.dataset, date = iso => { const d = new Date(iso); return `${d.getDate()} ${d.toLocaleString("en", {month: "short"})} ${d.getFullYear()}`; };
 let api, driver, live = false, view = "race", seen = 0, styleShown = "", talkName = "", units = "metric";
 
 /* ---- login */
@@ -694,7 +760,8 @@ function light(corner) {
   for (const e of document.querySelectorAll("#speed rect")) e.setAttribute("visibility", corner != null && e.dataset.band == corner ? "visible" : "hidden");
 }
 function hoverable(e, corner) {
-  e.onpointerenter = e.onfocus = () => light(corner); e.onpointerleave = e.onblur = () => light(null);
+  e.onpointerenter = e.onfocus = () => light(corner); e.onblur = () => light(null);
+  e.onpointerleave = p => { if (p.pointerType !== "touch") light(null); };        // a finger can't hover, so a tap keeps it lit
   return e;
 }
 function fit(pts, w, h, pad) {
@@ -854,6 +921,8 @@ async function poll() {
       $("stop-demo").hidden = !s.demo; $("demos").hidden = !s.can_demo;
       $("talk").classList.toggle("on", s.listening);
       talkName = s.talk;
+      put("phone-problem", typeof s.phone === "string" ? s.phone : "");
+      put("phone-status", s.phone === true ? "Your phone is connected." : s.phone === false ? "Your phone was here, but isn't looking now." : "No phone yet.");
       put("talk", s.listening ? "Listening" : `Hold ${talkName} to talk`);
       const now = JSON.stringify(s.review);
       if (view === "records" && now + driver !== recordsShown) { recordsShown = now + driver; await loadRecords(); }
@@ -889,7 +958,65 @@ function pick(to) {
   if (view === "review" && shown && current) requestAnimationFrame(() => drawReview(shown));
 }
 
+/* ---- phone: this page, but served to a phone by phone.py. It can only look. */
+async function fromPC(what, ask) {
+  const stop = new AbortController(), late = setTimeout(() => stop.abort(), 8000);
+  try {
+    const answer = await fetch(what + (ask ? "?" + new URLSearchParams(ask) : ""), {cache: "no-store", signal: stop.signal});
+    if (!answer.ok) throw new Error(answer.status === 404 ? "old code" : "status " + answer.status);
+    return await answer.json();
+  } finally { clearTimeout(late); }
+}
+let busy = false, again = false, newest = null, advised = "";
+async function look() {
+  if (busy) { again = true; return; }
+  busy = true;
+  let problem = "";
+  try {
+    const s = await api.state(), now = JSON.stringify([s.review, s.units]);
+    if (driver !== s.driver || units !== s.units) { driver = s.driver; units = s.units; reviewShown = recordsShown = advised = ""; }
+    $("app").querySelector("main").hidden = false;
+    if (view === "review" && now !== reviewShown) {
+      const follow = !current || current === newest ? s.review[1] : null;       // don't jump away from an older one you're reading
+      await loadReviews(follow); reviewShown = now; newest = s.review[1];
+    }
+    if (view === "records" && now !== recordsShown) { await loadRecords(); recordsShown = now; }
+    if (view === "setup") {
+      showStyle(s.style);
+      if (now !== advised) {
+        const a = await api.advice(); advised = now;
+        $("say-box").hidden = !a; if (a) { put("say-from", a.title); put("say", a.text); }
+      }
+    }
+  } catch (e) {
+    console.error(e);
+    problem = e.message === "old code" ? "This code doesn't work now. Sign in on your PC, or scan the code again: Settings, Phone." : "I can't reach your PC. Open Race Engineer there and stay on the same Wi-Fi.";
+  }
+  const box = $("app").querySelector(".notices");
+  if (box.textContent !== problem) box.replaceChildren(...(problem ? [el("p", problem)] : []));
+  busy = false;
+  if (again) { again = false; look(); }
+}
+function startPhone() {
+  api = {state: () => fromPC("state"), advice: () => fromPC("advice"), reviews: () => fromPC("reviews"), records: () => fromPC("records"), review: (session, lap) => fromPC("review", {session, lap})};
+  put("tab-review", "Results"); put("tab-setup", "Advice"); put("how-review", "Finish a lap in your game and it shows up here.");
+  $("app").hidden = false; $("app").querySelector("main").hidden = true;
+  for (const v of ["review", "records", "setup"]) $("tab-" + v).onclick = () => { pick(v); scrollTo(0, 0); look(); };
+  $("session").onchange = () => { current = $("session").value; choice = "race"; loadReview().catch(look); };
+  let width = innerWidth;
+  addEventListener("resize", () => {              // phones also do this when the address bar hides
+    if (width === innerWidth) return;
+    width = innerWidth; if (view === "review" && shown) drawReview(shown); if (view === "records") loadRecords().catch(look);
+  });
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) look(); });
+  setInterval(() => { if (!document.hidden) look(); }, 3000);
+  pick("review"); look();
+}
+
 /* ---- settings */
+async function openSettings(section) {
+  await fillSettings(); $("settings").showModal(); $("settings-body").scrollTop = section ? $(section).offsetTop - $("settings-body").offsetTop : 0;
+}
 async function fillSettings() {
   const s = await api.settings(), v = s.values, value = path => path.split(".").reduce((o, k) => o[k], v);
   const games = Object.entries(s.games), needs = () => put("game-note", s.games[$("s-game").value][1] || "Nothing to set up for this one.");
@@ -912,12 +1039,17 @@ async function fillSettings() {
     if (e.type === "checkbox") e.checked = now; else e.value = String(now);
     e.onchange = async () => {
       await api.change(e.dataset.set, e.type === "checkbox" ? e.checked : e.type === "range" || "number" in e.dataset ? Number(e.value) : e.value);
-      if (e.dataset.set === "language" || e.dataset.set === "console") await fillSettings();
+      if (["language", "console", "phone"].includes(e.dataset.set)) await fillSettings();
       if (e.dataset.set === "drive_with") setTimeout(() => $("learn").disabled || put("talk-name", talkName), 500);      // buttons are named after the device
     };
     if (e.type === "range") e.oninput = outputs;
   }
   put("talk-name", talkName); put("who", driver || ""); put("version", s.version);
+  $("phone-on").hidden = !s.phone;
+  if (s.phone) {
+    const [size, path] = s.phone.code; $("phone-code").setAttribute("viewBox", `0 0 ${size} ${size}`);
+    $("phone-code").replaceChildren(svg("path", {d: path, fill: "#000", "shape-rendering": "crispEdges"}));
+  }
   $("console-note").hidden = !v.console;
   put("console-note", `Keep Race Engineer open on this PC, on the same network as your console. In F1, open Telemetry Settings and set UDP Telemetry to On, UDP IP Address to ${s.address || "the address of this PC"} and UDP Port to ${s.port}. In Forza, turn on Data Out with the same address and port. If Windows asks, let Race Engineer through on private networks. Your voice and the talk button work on this PC, and the board and radar show on its screen.`);
   put("language-note", v.language === "en" ? "The language changes what your engineer says and understands. The menus stay in English."
@@ -956,7 +1088,8 @@ window.addEventListener("pywebviewready", () => {
   for (const v of ["race", "review", "records", "setup"]) $("tab-" + v).onclick = () => pick(v);
   $("new-driver").onclick = () => loginForm(null); $("login-back").onclick = loginList; $("login-form").onsubmit = submitLogin;
   $("start-demo").onclick = () => api.demo(true); $("start-qualifying").onclick = () => api.demo(true, "qualifying"); $("stop-demo").onclick = () => api.demo(false);
-  $("open-settings").onclick = async () => { await fillSettings(); $("settings").showModal(); $("settings-body").scrollTop = 0; };
+  $("open-settings").onclick = () => openSettings(); $("to-phone").onclick = () => openSettings("phone-section");
+  $("phone-new").onclick = async () => { await api.new_phone_code(); await fillSettings(); };
   $("close-settings").onclick = () => $("settings").close(); $("sign-out").onclick = () => api.sign_out();
   $("preview").onclick = () => api.preview(); $("save-picture").onclick = savePicture;
   for (const board of ["overlay", "radar"]) $(board).onclick = () => {
@@ -988,6 +1121,7 @@ window.addEventListener("pywebviewready", () => {
   poll();
   setTimeout(() => findUpdate(true), 1500);
 });
+if (phone) startPhone();
 </script>
 </body>
 </html>

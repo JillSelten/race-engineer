@@ -12,7 +12,7 @@ if ($LASTEXITCODE -ne 0) { throw 'No version' }
 
 & $py -m PyInstaller --noconfirm --log-level WARN --windowed --name 'Race Engineer' --icon "$PSScriptRoot\app.ico" `
     --distpath "$work\dist" --workpath "$work\work" --specpath $work `
-    --add-data "$PSScriptRoot\ui.html;." --add-data "$PSScriptRoot\config.json;." --add-data "$PSScriptRoot\LICENSE;." `
+    --add-data "$PSScriptRoot\ui.html;." --add-data "$PSScriptRoot\config.json;." --add-data "$PSScriptRoot\LICENSE;." --add-data "$PSScriptRoot\app.ico;." `
     --collect-data kokoro_onnx --collect-data faster_whisper --collect-data phonemizer --collect-all espeakng_loader `
     --copy-metadata kokoro-onnx --copy-metadata phonemizer main.py
 if ($LASTEXITCODE -ne 0) { throw 'PyInstaller failed' }
