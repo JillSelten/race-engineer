@@ -307,7 +307,7 @@ class App:
             self.speaker.shout(translate(shout, self.cfg["language"]))
         if snap:
             self.engineer.watch_fight(snap, self.spotter.tight, time.monotonic())
-            for text, ttl, short in self.duel.update(snap, any(self.spotter.told), self.engineer.box_lap == snap.lap, self.engineer.laps_to_go(snap)):
+            for text, ttl, short in self.duel.update(snap, any(self.spotter.told) or self.engineer.holding, self.engineer.box_lap == snap.lap, self.engineer.laps_to_go(snap)):
                 self.call(text, NORMAL, ttl, "duel", short)
         for p in points:
             if self.recorder.feed(p):

@@ -83,6 +83,8 @@ class Engineer:
         self.position_said = snap.position if snap else 0
         self.position_since = None
         self.fight_at, self.fighting = -math.inf, False
+        self.yellow_at = None                       # when you last had the yellow flag we told you about
+        self.holding = False                        # the safety car is gone, but you can't pass yet
         self.reaction = None                        # seconds, at the start
         self.rivals = None, None                    # the drivers ahead and behind you, before a place changed
         self.said = {}
@@ -381,20 +383,31 @@ class Engineer:
             calls.append(Call(f"Chequered flag.{place} Good job{', ' + self.name if self.name else ''}.", URGENT))
         calls += self._news(snap, now)
         if snap.safety_car != p.safety_car:
+            self.holding = False
             if snap.safety_car:
+                self.said.pop("green", None)
+                self.said.pop("ending", None)
                 text = f"{snap.safety_car.capitalize()}, {snap.safety_car}. Mind your delta."
                 togo = self.laps_to_go(snap)
                 worn = togo and togo > 5 and max(snap.wear) > self.limits(snap)["warn"] * 0.6
                 if worn or (togo and togo > 1 and self.pit_plan(snap)):
                     text += " This could be a cheap stop. Consider boxing."
                 calls.append(Call(text, URGENT, topic="flags"))
-            elif p.safety_car:
-                calls.append(Call(f"{p.safety_car.capitalize()} ending. Get ready to go.", URGENT, topic="flags"))
+            elif snap.game == "F1" and p.safety_car == "safety car" and "green" not in self.said and 0.1 < snap.lap_fraction:
+                self.holding = True                 # no passing until the race resumes, at the line if the game doesn't say when
+                calls += self._ending(p.safety_car, snap, now)
+            else:
+                calls += self._green(snap, now)
+        elif self.holding and snap.lap > p.lap:
+            calls += self._green(snap, now)
         if snap.flag != p.flag and snap.flag and self._once("flag_" + snap.flag, now, 15):
             text = {"yellow": "Yellow flag, be careful.", "blue": "Blue flag, let them by.",
                     "black": "Black flag. We're out of this one.", "penalty": "We have a penalty."}.get(snap.flag)
             if text:
                 calls.append(Call(text, URGENT, 5, "flags"))
+            if snap.flag == "yellow":
+                self.yellow_at = now
+        calls += self._yellow_over(snap, now)
         if snap.to_serve and snap.to_serve != p.to_serve:
             calls.append(Call(f"You have a {snap.to_serve} penalty. Come through the pits to serve it.", URGENT, topic="damage"))
         if snap.penalties_s > p.penalties_s:
@@ -409,11 +422,35 @@ class Engineer:
             calls.append(Call(f"We have {' and '.join(fault(h) for h in hurt)}.", URGENT, topic="damage"))
         return calls
 
+    def _ending(self, which, snap, now):
+        ready = [Call(f"{which.capitalize()} ending. Get ready to go.", URGENT, topic="flags")]
+        return ready if not snap.finished and self._once("ending", now) else []
+
+    def _green(self, snap, now):
+        self.holding = False
+        return [Call("Green flag, green flag. The race is on.", URGENT, 5, "flags")] if not snap.finished and self._once("green", now) else []
+
+    def _yellow_over(self, snap, now):
+        """Say when the yellow flag you were told about is gone. Between two parts of the track it can be away for a moment."""
+        if self.yellow_at is None:
+            return []
+        if snap.safety_car or self.holding or snap.in_pit or snap.finished:
+            self.yellow_at = None                   # that's another story
+        elif snap.flag == "yellow":
+            self.yellow_at = now
+        elif snap.flag == "green" or (not snap.flag and now - self.yellow_at >= 1.5):
+            self.yellow_at = None
+            self.said.pop("flag_yellow", None)      # a new one is news again
+            return [Call("Green flag.", URGENT, 4, "flags")]
+        return []
+
     def _news(self, snap, now):
         calls = []
         for kind, *what in snap.news:
             if kind == "red flag":
                 calls.append(Call("Red flag. Slow down and come back to the pits.", URGENT, topic="flags"))
+            elif kind == "safety car":
+                calls += self._green(snap, now) if what[1] else self._ending(what[0], snap, now)
             elif kind == "start":
                 self.reaction = what[0]
                 calls.append(Call(f"Your reaction at the start was {what[0]:.2f} seconds.", ttl=6, topic="news", brief=True))

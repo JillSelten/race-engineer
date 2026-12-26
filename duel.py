@@ -96,7 +96,7 @@ class Duel:
         if snap.lap != self.counted and 0.04 < snap.lap_fraction < 0.2:      # by now you've heard your lap time
             self.counted = snap.lap
             out += self._trend(snap, togo)
-        if not beside and not boxing and snap.flag in ("", "penalty"):     # hold your place under yellow and blue
+        if not beside and not boxing and snap.flag in ("", "green", "penalty"):     # hold your place under yellow and blue
             out += self._moment(snap)
         return out
 

@@ -28,6 +28,7 @@ and more. Windows only.
 - **Pit stops (F1):** the game's own pit window, "box, box" on the right lap and again before the pit entry, where you'd come out,
   how long the stop took, and penalties you still have to serve. So you can silence the game's own engineer. In other games you hear
   what they share, like RaceRoom's pit window.
+- **Flags:** yellow, blue, black and green, and the safety car from the moment it comes out until you can race again.
 - **Race news (F1):** fastest laps, who's out, red flags and your reaction time at the start.
 - **Team radio:** a beep before each message, or a real radio tone. Say "say that again", "be quiet" or "talk to me".
 - **Share it:** save a review as a picture with your lap time, track map and corners.
@@ -137,7 +138,7 @@ To run without installing, install [Python 3.13](https://www.python.org/download
 
 To release a new version: raise `VERSION` in `updates.py`, run the tests and `build.ps1`, commit and push, then
 
-    gh release create v1.9 dist/RaceEngineerSetup.exe --title "Race Engineer 1.9" --notes "What's new"
+    gh release create v1.9.1 dist/RaceEngineerSetup.exe --title "Race Engineer 1.9.1" --notes "What's new"
 
 Every installed app offers that release at its next start. The app checks the download against the SHA-256 that GitHub shows for it.
 

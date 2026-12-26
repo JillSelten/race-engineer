@@ -18,12 +18,12 @@ def packets(fmt=2026, uid=1, lap=1, fraction=0.0, total_laps=8, position=5, fuel
             steer=0.0, front_slip=0.0, rear_slip=0.0, front_ratio=0.0, rear_ratio=0.0, setup=None, now_ms=0, x=0.0, y=0.0,
             status=1, invalid=False, time_left=3600, bests=None, trial=None, event=None,
             window=(0, 0, 0), stops=0, stop_ms=0, serve=(0, 0), nose=(0.0, -1.0), near=None, names=(), numbers=(), apart=(), drs=0,
-            ers=2_000_000.0, cars=None):
+            ers=2_000_000.0, cars=None, flag=0):
     """status: 1 flying lap, 2 in lap, 3 out lap. bests: {position: best lap in ms}. trial: (session, personal, rival) in ms.
     event: (code, bytes that follow it).
     window: (ideal lap, latest lap, place you'd come out in). serve: drive-throughs and stop-gos still to do.
     nose: which way everyone points, seen from above. near: {car: (x, y)} of the others.
-    apart: metres to the car ahead and to the one behind. cars: {car: {"age": of its tyres in laps, "drs": 1, "pit": 1}} of the others."""
+    flag: 1 green, 2 blue, 3 yellow. apart: metres to the car ahead and to the one behind. cars: {car: {"age": of its tyres in laps, "drs": 1, "pit": 1}} of the others."""
     lay = FORMATS[fmt]
     n, sizes = lay["cars"], lay["sizes"]
     head = lambda pid: HEADER.pack(fmt, fmt % 100, 1, 0, 1, pid, uid, t, 0, 0, player, 255)
@@ -56,7 +56,7 @@ def packets(fmt=2026, uid=1, lap=1, fraction=0.0, total_laps=8, position=5, fuel
         LAP.pack_into(laps, car * LAP.size, last_ms, int(now_ms), 0, 0, 0, 0, 0 if pos == 1 else gap, 0, 0, 0,
                       fraction * 5000, total, 0.0, *small, 0, stop_ms if me else 0, 0, 0.0, 0)
         STATUS.pack_into(state, car * lay["status"], 0, 0, 1, 55, 0, fuel, 110.0, 0.0, 13000, 4000, 8, drs if me else other.get("drs", 0), 0,
-                         18, 17, other.get("age", 4), 0)
+                         18, 17, other.get("age", 4), flag if me else 0)
         struct.pack_into("<f", state, car * lay["status"] + 37, ers)
         telem[car * lay["telem"] + 34: car * lay["telem"] + 38] = bytes([temp - 5, temp - 5, temp, temp])
         # rear-left, rear-right, front-left, front-right
@@ -194,7 +194,8 @@ def run_race(port, stop, lap_seconds=8.0):
     laps, count = [make_lap(m) for m in DEMO_LAPS], len(DEMO_LAPS)
     times = [int(l["t"][-1]) for l in laps]
     start, uid = time.monotonic(), time.time_ns()
-    news = [(3.3, b"FTLP", struct.pack("<Bf", 7, min(times[:3]) / 1000 - 0.2)), (5.6, b"RTMT", bytes([1, 8]))]
+    news = [(3.3, b"FTLP", struct.pack("<Bf", 7, min(times[:3]) / 1000 - 0.2)), (4.6, b"SCAR", bytes([1, 1])), (4.8, b"SCAR", bytes([1, 3])),
+            (5.6, b"RTMT", bytes([1, 8]))]
     while not stop.is_set():
         t = (time.monotonic() - start) / lap_seconds
         done = min(int(t), count)
@@ -206,7 +207,7 @@ def run_race(port, stop, lap_seconds=8.0):
                      last_ms=times[done - 1] if done else 0, position=5 if t < 1.5 else 4 if not stopped else 6 if t < 6.6 else 5,
                      window=(6, 7, 6), pit=1 if 5.95 < t < 6.05 else 0, stops=int(stopped), stop_ms=2400 if 5.98 < t < 6.05 else 0,
                      cars={2: {"age": 9}}, **demo_gaps(t), rain_in=10 if t > 5.4 else None,
-                     safety_car=1 if 4.2 < t < 4.9 else 0, wing=25 if t > 3.6 else 0, finished=t >= count,
+                     safety_car=1 if 4.2 < t < 4.7 else 0, flag=3 if 3.38 < t < 3.55 else 0, wing=25 if t > 3.6 else 0, finished=t >= count,
                      t=(sum(times[:done]) + ms) / 1000, **at_time(lap, ms))
         event = news.pop(0)[1:] if news and t > news[0][0] else None
         near = {car: on_track(lap, ms, np.interp(t, when, ahead), np.interp(t, when, right)) for car, (when, ahead, right) in FIGHTS.items()}

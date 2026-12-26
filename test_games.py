@@ -482,7 +482,7 @@ class DetailTest(unittest.TestCase):
             plain(s)
         fake.show = show
         d = Drive(fake, states)
-        for text in ("Yellow flag, be careful.", "The pit window is open.", "You have a drive-through penalty.", "We have aero damage.",
+        for text in ("Yellow flag, be careful.", "Green flag.", "The pit window is open.", "You have a drive-through penalty.", "We have aero damage.",
                      "Last lap of the pit window. Box this lap, box, box.", "Box, box."):
             self.assertGreaterEqual(d.said(text), 1, (text, d.heard))
         self.assertEqual(d.said("The pit window is open."), 1)
@@ -545,7 +545,7 @@ class DetailTest(unittest.TestCase):
             fake.race.show()
         fake.show = show
         d = Drive(fake, [s for s in race() if s.lap < 4])
-        for text in ("Safety car, safety car.", "Safety car ending.", "Blue flag", "We have a penalty.", "It's raining."):
+        for text in ("Safety car, safety car.", "Green flag, green flag. The race is on.", "Blue flag", "We have a penalty.", "It's raining."):
             self.assertEqual(d.said(text), 1, (text, d.heard))
 
     def test_forza_rewind_restart_and_free_roam(self):

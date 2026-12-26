@@ -138,6 +138,10 @@ class F1Test(unittest.TestCase):
                 self.assertEqual(news(b"RTMT", bytes([1, 8])), (("out", who("DRIVER1"), False),))
                 self.assertEqual(len(news(b"RTMT", bytes([1, 2]))), fmt == 2024)     # 2 means finished, 2024 gives no reason
                 self.assertEqual(news(b"RDFL"), (("red flag",),))
+                self.assertEqual(news(b"SCAR", bytes([1, 1])), (("safety car", "safety car", False),))
+                self.assertEqual(news(b"SCAR", bytes([2, 3])), (("safety car", "virtual safety car", True),))
+                for kind, what in ((1, 0), (1, 2), (3, 3), (0, 3)):                             # coming out, back in the pits, formation lap
+                    self.assertEqual(news(b"SCAR", bytes([kind, what])), ())
                 self.assertEqual(news(b"DRSE") + news(b"BUTN", bytes([1, 0, 0, 0])), ())
                 self.assertEqual(news(b"LGOT", t=10.0, speed=0), ())
                 self.assertEqual([(k, round(v, 2)) for k, v in news(b"DRSE", t=10.25, speed=2)], [("start", 0.25)])
@@ -174,7 +178,7 @@ class EngineerTest(unittest.TestCase):
 
     def test_events(self):
         r = Race().step(lap=2)
-        r.step(lap=2, safety_car=1).step(lap=2).step(lap=2, wing=30, rain_in=5, penalties=5)
+        r.step(lap=2, fraction=0.5, safety_car=1).step(lap=2, fraction=0.5).step(lap=2, wing=30, rain_in=5, penalties=5)
         for text in ("Safety car, ", "Safety car ending", "front left wing damage", "Rain expected in about 5",
                      "Penalty. 5 seconds"):
             self.assertEqual(r.said(text), 1, text)
@@ -182,6 +186,57 @@ class EngineerTest(unittest.TestCase):
         self.assertEqual(r.said("that's P4"), 1)
         r.step(5, lap=8, finished=True, position=4)
         self.assertEqual(r.said("Chequered flag. P4"), 1)
+
+    def flags(self, *steps, **always):
+        """What you hear about flags. Every step is (seconds, what the game shows), or a piece of news."""
+        r, news, heard = Race().step(lap=3, fraction=0.5), (), []
+        for step in steps:
+            if step[0] == "news":
+                news = (("safety car", *step[1:]),)
+                continue
+            for _ in range(step[0]):
+                r.now += 1
+                said = [c.text for c in r.eng.update(replace(snap(**{"lap": 3, "fraction": 0.5, **always, **step[1]}), news=news), r.now)]
+                r.everything += said
+                heard += [text for text in said if "flag" in text or "afety car" in text]
+                news = ()
+        self.holding = r.eng.holding
+        return heard
+
+    def test_green_after_yellow(self):
+        yellow, green = "Yellow flag, be careful.", "Green flag."
+        self.assertEqual(self.flags((3, {"flag": 3}), (5, {})), [yellow, green])
+        self.assertEqual(self.flags((3, {"flag": 3}), (1, {"flag": 1})), [yellow, green])               # F1 shows it right away
+        self.assertEqual(self.flags((3, {"flag": 3}), (1, {}), (3, {"flag": 3}), (4, {})), [yellow, green])     # gone for a moment
+        self.assertEqual(self.flags((2, {"flag": 3}), (3, {}), (2, {"flag": 3}), (3, {})), [yellow, green] * 2)
+        self.assertEqual(self.flags((3, {"flag": 1}), (3, {}), (3, {"flag": 1})), [])                   # nothing was wrong
+        self.assertEqual(self.flags((3, {"flag": 3}), (3, {"pit": 1}), (3, {})), [yellow])
+        self.assertEqual(self.flags((3, {"flag": 3}), (3, {}), session=5), [yellow, green])
+        self.assertEqual(self.flags((3, {"flag": 3}), (3, {"flag": 3, "safety_car": 1}), (3, {"safety_car": 1}))[-1][:10], "Safety car")
+
+    def test_green_after_a_safety_car(self):
+        out, ending, green = "Safety car, safety car. Mind your delta.", "Safety car ending. Get ready to go.", "Green flag, green flag. The race is on."
+        out += " This could be a cheap stop. Consider boxing."
+        behind = {"safety_car": 1, "total_laps": 20, "window": (8, 11, 9)}
+        coming, resumes = ("news", "safety car", False), ("news", "safety car", True)
+        hear = lambda *steps: self.flags(*steps, total_laps=20, window=(8, 11, 9))
+        self.assertEqual(hear((3, behind), coming, (3, behind), (3, {}), resumes, (9, {})), [out, ending, green])
+        self.assertEqual(hear((3, behind), coming, (3, behind), resumes, (2, behind), (9, {})), [out, ending, green])   # the other way around
+        self.assertFalse(self.holding)
+        self.assertEqual(hear((3, behind), coming, (3, behind), (9, {})), [out, ending])                # not yet: passing now is a penalty
+        self.assertTrue(self.holding)
+        self.assertEqual(hear((3, behind), (3, {}), (3, {"lap": 4, "fraction": 0.01})), [out, ending, green])           # older games: at the line
+        self.assertEqual(hear((3, behind), (3, {"lap": 4, "fraction": 0.01})), [out, green])
+        self.assertEqual(hear((3, behind), (3, {}), (9, {"flag": 3}), (3, {}))[:3], [out, ending, "Yellow flag, be careful."])
+        self.assertEqual(hear((3, behind), resumes, (3, {}), (3, behind), resumes, (3, {})), [out, green] * 2)
+        self.assertEqual(hear((3, behind), (3, {"finished": True}))[1:], ["Chequered flag. P5. Good job."])
+
+    def test_green_after_a_virtual_one(self):
+        virtual, resumes = {"safety_car": 2}, ("news", "virtual safety car", True)
+        for steps in (((3, virtual), ("news", "virtual safety car", False), (3, virtual), resumes, (3, {})),
+                      ((3, virtual), ("news", "virtual safety car", False), (3, virtual), (3, {}))):
+            self.assertEqual([h.split(". ")[0] for h in self.flags(*steps)],
+                             ["Virtual safety car, virtual safety car", "Virtual safety car ending", "Green flag, green flag"])
 
     def test_race_news(self):
         r = Race()
@@ -634,7 +689,7 @@ class DeviceTest(unittest.TestCase):
             wheel = plug_in()
             direct.next_look = 0
             direct.look()
-            until(lambda: direct.down)
+            until(lambda: k.ConnectNamedPipe(wheel, None) or k.GetLastError() in (0, 535))      # it's being read again
             send(wheel, 24)
             until(lambda: binding_down(talk))
             cfg = json.loads(json.dumps(CFG))

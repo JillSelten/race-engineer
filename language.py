@@ -95,6 +95,9 @@ Safety car ending.|Se retira el safety car.|La safety car va rentrer.|La safety 
 Virtual safety car ending.|Termina el safety car virtual.|Fin de la safety car virtuelle.|Fine della virtual safety car.|Fim do safety car virtual.|Einde virtual safety car.
 Get ready to go.|Prepárate para salir.|Prépare-toi à repartir.|Preparati a ripartire.|Prepare-se para acelerar.|Maak je klaar.
 Yellow flag, be careful.|Bandera amarilla, cuidado.|Drapeau jaune, attention.|Bandiera gialla, attenzione.|Bandeira amarela, cuidado.|Gele vlag, voorzichtig.
+Green flag.|Bandera verde.|Drapeau vert.|Bandiera verde.|Bandeira verde.|Groene vlag.
+Green flag, green flag.|Bandera verde, bandera verde.|Drapeau vert, drapeau vert.|Bandiera verde, bandiera verde.|Bandeira verde, bandeira verde.|Groene vlag, groene vlag.
+The race is on.|Seguimos en carrera.|La course reprend.|La gara riparte.|A corrida recomeça.|We racen weer.
 Blue flag, let them by.|Bandera azul, déjale pasar.|Drapeau bleu, laisse passer.|Bandiera blu, lascia passare.|Bandeira azul, deixe passar.|Blauwe vlag, laat ze erlangs.
 Black flag.|Bandera negra.|Drapeau noir.|Bandiera nera.|Bandeira preta.|Zwarte vlag.
 We're out of this one.|Estamos fuera de esta.|C'est fini pour nous.|Per noi è finita.|Estamos fora desta.|Dit was het voor ons.

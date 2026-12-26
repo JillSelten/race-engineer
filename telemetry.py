@@ -38,7 +38,7 @@ class Snapshot:
     tyre_age: int = 0
     in_pit: bool = False
     pit_stops: int = 0
-    flag: str = ""                    # yellow / blue / black / penalty / chequered
+    flag: str = ""                    # yellow / blue / black / penalty / chequered, and green in F1
     safety_car: str = ""              # safety car / virtual safety car
     finished: bool = False
     penalties_s: int = 0
@@ -385,6 +385,8 @@ class F1Decoder:
             self.news.append(("out", *who))
         elif code == b"RDFL":
             self.news.append(("red flag",))
+        elif code == b"SCAR" and car in (1, 2) and p[5] in (1, 3):      # from F1 24 on: it's coming in, or the race resumes
+            self.news.append(("safety car", "virtual safety car" if car == 2 else "safety car", p[5] == 3))
         elif code == b"LGOT" and 6 in self.packets:
             rolling = struct.unpack_from("<H", self.packets[6], self.player * self.layout["telem"])[0]
             self.lights_out = None if rolling else t
@@ -507,7 +509,7 @@ class F1Decoder:
             tyre=COMPOUNDS.get(status[14], "unknown"), tyre_age=status[15],
             in_pit=lap[15] != 0, pit_stops=lap[16], pit_stop_ms=lap[29],
             to_serve="drive-through" if lap[22] else "stop-go" if lap[23] else "",
-            flag={2: "blue", 3: "yellow"}.get(status[16], ""),
+            flag={1: "green", 2: "blue", 3: "yellow"}.get(status[16], ""),
             safety_car={1: "safety car", 2: "virtual safety car"}.get(s[124], ""),
             finished=lap[26] == 3, penalties_s=lap[19], warnings=lap[21],
             damage={n: v for n, v in zip(DAMAGE_PARTS, parts) if v},

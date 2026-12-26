@@ -123,6 +123,7 @@ class MomentTest(unittest.TestCase):
             with self.subTest(**kw):
                 track = Track().drive((2,), **near, **kw)
                 self.assertEqual(track.heard, [])
+        self.assertTrue(Track().drive((2,), **near, flag=1).heard)                      # a green flag is fine
         self.assertEqual(Track().drive((1,), **near).heard, [])                         # the first lap
         self.assertEqual(Track().drive((2,), change={"gap_ahead_s": None, "gap_behind_s": None}).heard, [])
 
@@ -247,7 +248,7 @@ class DemoTest(unittest.TestCase):
                 now.learn(session(*(stored(l, n) for n, l in enumerate(laps[:done], 1))))
             position = 5 if t < 1.5 else 4 if t <= 6 else 6 if t < 6.6 else 5
             state = snap(lap=done + 1, total_laps=8, position=position, names=NAMES, cars={2: {"age": 9}}, pit=int(5.95 < t < 6.05),
-                         safety_car=int(4.2 < t < 4.9), **demo_gaps(t), **at_time(laps[done], ms))
+                         safety_car=int(4.2 < t < 4.7), **demo_gaps(t), **at_time(laps[done], ms))
             beside = any(abs(float(np.interp(t, when, ahead))) < 0.06 for when, ahead, _ in FIGHTS.values())
             heard += [(round(t, 1), text) for text, _, _ in now.update(replace(state, clock=(sum(times[:done]) + ms) / 1000), beside,
                                                                        togo=engineer.laps_to_go(state))]
