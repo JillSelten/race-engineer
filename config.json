@@ -16,6 +16,7 @@
   "radar_size": "normal",
   "phone": false,
   "phone_key": "",
+  "station": false,
   "topics": {
     "laps": true, "position": true, "gaps": true, "spotter": true, "duel": true, "fuel": true, "pit": true, "tyres": true,
     "weather": true, "flags": true, "damage": true, "news": true, "setup": true

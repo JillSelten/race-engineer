@@ -283,9 +283,14 @@ dialog::backdrop { background: rgb(8 20 32 / .5); }
 #game-list dt { color: inherit; margin-top: 8px; }
 #game-list dd { margin: 0; color: var(--muted); text-align: left; font-weight: 400; }
 #phone-on { display: grid; grid-template-columns: 190px 1fr; gap: 20px; align-items: start; margin-top: 12px; }
-#phone-on ol { padding-left: 20px; display: grid; gap: 8px; }
+:is(#phone-on, #station-on) ol { padding-left: 20px; display: grid; gap: 8px; }
+#station-on { margin-top: 12px; }
+#station-link { user-select: text; white-space: nowrap; }
+#listen-box { display: none; }
+[data-phone] #listen-box { display: flex; align-items: center; gap: 14px; margin-bottom: 16px; }
+#listen-box .plain { flex: none; }
 #phone-code { width: 190px; height: 190px; background: #fff; border-radius: 8px; }
-#phone-status { font-weight: 600; margin: 12px 0; }
+:is(#phone-status, #station-status) { font-weight: 600; margin: 12px 0; }
 #topics { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 24px; margin: 12px 0 8px; }
 .end { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 16px 28px 22px; border-top: 1px solid var(--line); }
 #update { width: min(500px, 94vw); }
@@ -330,6 +335,7 @@ dialog::backdrop { background: rgb(8 20 32 / .5); }
   <button class="plain" id="open-settings">Settings</button>
 </header>
 <div class="notices" role="status"></div>
+<div id="listen-box"><button class="plain" id="listen" aria-pressed="false">Listen live</button><p class="note" id="listen-note" role="status">Hear your engineer on this phone.</p></div>
 <main>
   <section class="view" id="race" role="tabpanel" aria-labelledby="tab-race">
     <div class="left">
@@ -440,7 +446,19 @@ dialog::backdrop { background: rgb(8 20 32 / .5); }
       <button class="link" id="all-games">What each game needs</button>
       <dl id="game-list" hidden></dl>
       <label class="tick" style="margin-top:12px"><input type="checkbox" data-set="console" id="s-console">I play F1 or Forza on an Xbox or PlayStation</label>
-      <p class="note" id="console-note"></p>
+      <div id="console-on">
+        <p class="note" id="console-note"></p>
+        <label class="tick" style="margin-top:12px"><input type="checkbox" data-set="station">Play my engineer through my Xbox, under the game</label>
+        <p class="note" id="station-problem" role="alert"></p>
+        <div id="station-on">
+          <ol><li>On your Xbox, get the free app VLC from the Microsoft Store.</li><li>In VLC, open a network stream and type <b id="station-link"></b></li>
+            <li>You hear a radio check. Leave VLC playing, press the Xbox button and start your game. If the voice stops then, try the free app Screenbox.</li>
+            <li>To talk in F1, go to the controls in the game and put UDP Action 1 on a button. Hold it and speak to the microphone of this PC.</li></ol>
+          <p id="station-status" role="status"></p>
+          <p class="note">The voice comes a second or two later than on this PC. Anyone on your network can listen while this is on. To hear it on the Xbox only, set the volume here to Off.</p>
+        </div>
+        <p class="note">On a PlayStation, turn on Phone below and press Listen live on your phone.</p>
+      </div>
       <div class="field"><label for="s-device">I drive with a</label><select id="s-device" data-set="drive_with"></select></div>
       <div class="field"><label for="s-units">Units</label><select id="s-units" data-set="units">
         <option value="metric">km/h and °C</option><option value="imperial">mph and °F</option></select></div>
@@ -463,7 +481,7 @@ dialog::backdrop { background: rgb(8 20 32 / .5); }
           <button class="plain" id="phone-new">Make a new code</button>
         </div>
       </div>
-      <p class="note">It works while Race Engineer is open and you're signed in. Anyone on your network who has your code can see your results, but can't change anything. A new code shuts out phones that have the old one.</p>
+      <p class="note">It works while Race Engineer is open and you're signed in. Anyone on your network who has your code can see your results and listen, but can't change anything. A new code shuts out phones that have the old one.</p>
     </section>
     <section><h3>Voice</h3>
       <div class="field"><label for="s-language">Language</label><select id="s-language" data-set="language"></select></div>
@@ -922,7 +940,9 @@ async function poll() {
       $("talk").classList.toggle("on", s.listening);
       talkName = s.talk;
       put("phone-problem", typeof s.phone === "string" ? s.phone : "");
-      put("phone-status", s.phone === true ? "Your phone is connected." : s.phone === false ? "Your phone was here, but isn't looking now." : "No phone yet.");
+      put("station-problem", typeof s.station === "string" ? s.station : "");
+  put("station-status", s.station === true ? "Your Xbox is listening." : "Nobody is listening yet.");
+  put("phone-status", s.phone === true ? "Your phone is connected." : s.phone === false ? "Your phone was here, but isn't looking now." : "No phone yet.");
       put("talk", s.listening ? "Listening" : `Hold ${talkName} to talk`);
       const now = JSON.stringify(s.review);
       if (view === "records" && now + driver !== recordsShown) { recordsShown = now + driver; await loadRecords(); }
@@ -997,7 +1017,36 @@ async function look() {
   busy = false;
   if (again) { again = false; look(); }
 }
+/* Hear your engineer here. Every piece of sound is planned right after the one before it. */
+let listening = null;
+async function listen() {
+  if (listening) { listening.abort(); return; }
+  const stop = listening = new AbortController(), sound = new (window.AudioContext || window.webkitAudioContext)({sampleRate: 24000});
+  const note = text => put("listen-note", text);
+  $("listen").setAttribute("aria-pressed", true); put("listen", "Stop listening"); sound.resume();
+  while (!stop.signal.aborted) {
+    try {
+      const answer = await fetch("listen", {cache: "no-store", signal: stop.signal});
+      if (!answer.ok) throw new Error("status " + answer.status);
+      note("You hear your engineer live. Keep this screen on and your sound up.");
+      const from = answer.body.getReader(); let next = 0, rest = new Uint8Array(0);
+      for (;;) {
+        const {done, value} = await from.read(); if (done) break;
+        const bytes = new Uint8Array(rest.length + value.length); bytes.set(rest); bytes.set(value, rest.length);
+        const many = bytes.length >> 1, data = new DataView(bytes.buffer); rest = bytes.slice(many * 2); if (!many) continue;
+        const piece = sound.createBuffer(1, many, 24000), to = piece.getChannelData(0); let quiet = true;
+        for (let i = 0; i < many; i++) { to[i] = data.getInt16(i * 2, true) / 32768; quiet = quiet && !to[i]; }
+        if (quiet && next > sound.currentTime + .4) continue;                    // catch up after a hiccup, where nobody notices
+        if (next < sound.currentTime) next = sound.currentTime + .15;             // only when it ran dry
+        const play = sound.createBufferSource(); play.buffer = piece; play.connect(sound.destination); play.start(next); next += many / 24000;
+      }
+    } catch (e) { if (!stop.signal.aborted) console.error(e); }
+    if (!stop.signal.aborted) { note("I lost your PC. Trying again."); await new Promise(go => setTimeout(go, 2000)); }
+  }
+  listening = null; sound.close(); $("listen").setAttribute("aria-pressed", false); put("listen", "Listen live"); note("Hear your engineer on this phone.");
+}
 function startPhone() {
+  $("listen").onclick = listen;
   api = {state: () => fromPC("state"), advice: () => fromPC("advice"), reviews: () => fromPC("reviews"), records: () => fromPC("records"), review: (session, lap) => fromPC("review", {session, lap})};
   put("tab-review", "Results"); put("tab-setup", "Advice"); put("how-review", "Finish a lap in your game and it shows up here.");
   $("app").hidden = false; $("app").querySelector("main").hidden = true;
@@ -1039,7 +1088,7 @@ async function fillSettings() {
     if (e.type === "checkbox") e.checked = now; else e.value = String(now);
     e.onchange = async () => {
       await api.change(e.dataset.set, e.type === "checkbox" ? e.checked : e.type === "range" || "number" in e.dataset ? Number(e.value) : e.value);
-      if (["language", "console", "phone"].includes(e.dataset.set)) await fillSettings();
+      if (["language", "console", "phone", "station"].includes(e.dataset.set)) await fillSettings();
       if (e.dataset.set === "drive_with") setTimeout(() => $("learn").disabled || put("talk-name", talkName), 500);      // buttons are named after the device
     };
     if (e.type === "range") e.oninput = outputs;
@@ -1050,8 +1099,8 @@ async function fillSettings() {
     const [size, path] = s.phone.code; $("phone-code").setAttribute("viewBox", `0 0 ${size} ${size}`);
     $("phone-code").replaceChildren(svg("path", {d: path, fill: "#000", "shape-rendering": "crispEdges"}));
   }
-  $("console-note").hidden = !v.console;
-  put("console-note", `Keep Race Engineer open on this PC, on the same network as your console. In F1, open Telemetry Settings and set UDP Telemetry to On, UDP IP Address to ${s.address || "the address of this PC"} and UDP Port to ${s.port}. In Forza, turn on Data Out with the same address and port. If Windows asks, let Race Engineer through on private networks. Your voice and the talk button work on this PC, and the board and radar show on its screen.`);
+  $("console-on").hidden = !v.console; $("station-on").hidden = !s.station; put("station-link", s.station);
+  put("console-note", `Keep Race Engineer open on this PC, on the same network as your console. In F1, open Telemetry Settings and set UDP Telemetry to On, UDP IP Address to ${s.address || "the address of this PC"} and UDP Port to ${s.port}. In Forza, turn on Data Out with the same address and port. If Windows asks, let Race Engineer through on private networks. The board and the radar show on the screen of this PC.`);
   put("language-note", v.language === "en" ? "The language changes what your engineer says and understands. The menus stay in English."
     : "Your engineer now speaks and understands this language. The menus stay in English. The first time, it downloads about " + (v.language === "nl" ? "210 MB to speak and understand it." : "150 MB to understand you."));
   put("claude-note", !v.claude ? "Off. You get simple built-in answers." : s.claude_ready ? "Works when this PC is signed in to the Claude API. Until then you get simple built-in answers."

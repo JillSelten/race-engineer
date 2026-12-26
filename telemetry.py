@@ -270,6 +270,7 @@ class F1Decoder:
         self.lights_out = None   # when the race started, until you move
         self.moved_at = 0.0      # when the cars were where they are now
         self.gaps = Gaps()
+        self.action_at = None    # since when you hold the button you gave UDP Action 1 in the game
 
     def feed(self, data):
         if len(data) < HEADER.size:
@@ -387,6 +388,9 @@ class F1Decoder:
             self.news.append(("red flag",))
         elif code == b"SCAR" and car in (1, 2) and p[5] in (1, 3):      # from F1 24 on: it's coming in, or the race resumes
             self.news.append(("safety car", "virtual safety car" if car == 2 else "safety car", p[5] == 3))
+        elif code == b"BUTN":
+            held = struct.unpack_from("<I", p, 4)[0] & 0x00100000
+            self.action_at = (self.action_at or time.monotonic()) if held else None
         elif code == b"LGOT" and 6 in self.packets:
             rolling = struct.unpack_from("<H", self.packets[6], self.player * self.layout["telem"])[0]
             self.lights_out = None if rolling else t

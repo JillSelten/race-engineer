@@ -55,7 +55,7 @@ ALLOWED = {
     "game": _one_of(*GAMES), "console": _switch, "drive_with": _one_of(*DEVICES),
     "look": _one_of("auto", "light", "dark"), "units": _one_of("metric", "imperial"), "claude": _switch,
     "overlay": _switch, "overlay_at": _spot, "radar": _switch, "radar_at": _spot, "radar_size": _one_of(*RADAR),
-    "phone": _switch, "phone_key": _key,
+    "phone": _switch, "phone_key": _key, "station": _switch,
     "voice.radio": _one_of(*RADIO),
     "voice.name": _one_of(*VOICES), "voice.speed": _between(0.7, 1.5), "voice.volume": _between(0, 1),
     "voice.output": str, "voice.input": str, "voice.ready": _switch,

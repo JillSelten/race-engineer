@@ -1,7 +1,8 @@
-"""Your results and advice on your phone, over the network at home.
+"""Your results and advice on your phone, and your engineer's voice on an Xbox or that phone, over the network at home.
 
 Off until a driver turns it on. The phone opens the same page as the window on the PC, laid out for a small screen. It can only
-look, and only with the key in the scan code. Each driver has their own key, which works while they're signed in on the PC.
+look and listen, and only with the key in the scan code. Each driver has their own key, which works while they're signed in on the PC.
+The radio for the Xbox is a switch of its own. It has no key, because you have to type its address with a controller.
 """
 import hmac
 import json
@@ -15,6 +16,7 @@ from pathlib import Path
 from urllib.parse import parse_qs
 
 from review import brief, title
+from station import wav_header
 
 HERE = Path(__file__).parent
 KEY = r"[0-9a-f]{16}"
@@ -40,6 +42,7 @@ class Server(socketserver.ThreadingMixIn, HTTPServer):
 
 class Answer(BaseHTTPRequestHandler):
     timeout = 10
+    disable_nagle_algorithm = True      # sound has to go out right away
     server_version, sys_version = "RaceEngineer", ""
 
     def do_GET(self):
@@ -47,7 +50,9 @@ class Answer(BaseHTTPRequestHandler):
         found = re.fullmatch(rf"/({KEY})/([a-z.]*)", path)
         key, what = found.groups() if found else ("", "")
         phone = self.server.phone
-        if not found:
+        if path == "/radio" and phone.radio_on():
+            self._live("audio/wav", phone.radio_on, wav_header(), 0.5)
+        elif not found or not phone.app.cfg["phone"]:
             self._send(404, "text/plain", b"Scan the code in Race Engineer.")
         elif not what:                                  # the page itself is no secret, and can explain that a key is too old
             self._send(200, "text/html; charset=utf-8", phone.page())
@@ -56,20 +61,38 @@ class Answer(BaseHTTPRequestHandler):
             self._send(200, "image/png", ico[ico.rindex(b"\x89PNG"):])          # the largest one comes last
         elif what == "app.webmanifest":
             self._send(200, "application/manifest+json", MANIFEST.encode())
+        elif what == "listen" and phone.look(key, "state", {})[0]:
+            self._live("application/octet-stream", lambda: phone.known(key))
         else:
             ask = {name: values[0] for name, values in parse_qs(query).items()}
             known, data = phone.look(key, what, ask)
             self._send(200 if known else 404, "application/json", json.dumps(data).encode())
 
+    def _live(self, kind, on, start=b"", ahead=0.0):
+        """The engineer's voice, until one of us stops."""
+        phone, radio = self.server.phone, bool(start)
+        self._head(200, kind)
+        phone.tuned += radio
+        try:
+            self.wfile.write(start)
+            if radio:
+                phone.app.tuned_in()
+            phone.app.speaker.station.play(self.wfile.write, on, ahead)
+        finally:
+            phone.tuned -= radio
+
     def _send(self, status, kind, body):
+        self._head(status, kind, ("Content-Length", len(body)))
+        self.wfile.write(body)
+
+    def _head(self, status, kind, *more):
         self.send_response(status)
-        for name, value in (("Content-Type", kind), ("Content-Length", len(body)), ("Cache-Control", "no-store"),
+        for name, value in (*more, ("Content-Type", kind), ("Cache-Control", "no-store"),
                             ("X-Content-Type-Options", "nosniff"), ("X-Frame-Options", "DENY"), ("Referrer-Policy", "no-referrer"),
                             ("Content-Security-Policy", "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; "
                              "connect-src 'self'; img-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'")):
             self.send_header(name, str(value))
         self.end_headers()
-        self.wfile.write(body)
 
     def log_message(self, *_):
         pass
@@ -79,14 +102,15 @@ class Phone:
     def __init__(self, app):
         self.app, self.server, self.problem = app, None, ""
         self.seen = None                                # when a phone with the right key last asked for something
+        self.tuned = 0                                  # how many players have the radio on
         self.lock = threading.Lock()
 
     def follow(self):
         """Start or stop, the way the driver who is signed in wants it."""
         with self.lock:
-            cfg, wanted = self.app.cfg, bool(self.app.driver and self.app.cfg["phone"])
+            cfg, wanted = self.app.cfg, bool(self.app.driver and self.app.cfg["phone"]) or self.radio_on()
             self.seen, self.problem = None, ""
-            if wanted and not cfg["phone_key"]:
+            if wanted and cfg["phone"] and not cfg["phone_key"]:
                 self.new_key()
             if wanted and not self.server:
                 at = cfg["phone_server"]
@@ -94,7 +118,7 @@ class Phone:
                     self.server = Server((at["host"], at["port"]), Answer)
                 except OSError as e:
                     print(f"[phone] {e!r}")
-                    self.problem = f"Another program is using port {at['port']}, so your phone can't reach me. Close it, then turn this off and on."
+                    self.problem = f"Another program is using port {at['port']}, so your phone or Xbox can't reach me. Close it, then turn this off and on."
                     return
                 self.server.phone = self
                 threading.Thread(target=self.server.serve_forever, daemon=True).start()
@@ -111,19 +135,28 @@ class Phone:
         cfg = self.app.cfg
         return f"http://{address}:{cfg['phone_server']['port']}/{cfg['phone_key']}/"
 
+    def radio_on(self):
+        return bool(self.app.driver and self.app.cfg["console"] and self.app.cfg["station"])
+
+    def station_link(self, address):
+        return f"http://{address}:{self.app.cfg['phone_server']['port']}/radio" if address and self.server and self.radio_on() else ""
+
     @staticmethod
     def page():
         return (HERE / "ui.html").read_text(encoding="utf-8").replace("<html ", "<html data-phone ", 1).replace("</head>", HEAD, 1).encode()
 
     def look(self, key, what, ask):
         """(is this the key of who is driving now, the answer)"""
-        app, driver = self.app, self.app.driver
-        known = lambda: bool(driver and app.driver == driver and app.cfg["phone"] and hmac.compare_digest(key, app.cfg["phone_key"]))
+        driver = self.app.driver
+        known = lambda: self.app.driver == driver and self.known(key)
         if not known() or what not in self.CAN_SEE:
             return False, None
         self.seen = time.monotonic()
         data = self.CAN_SEE[what](self, ask)
         return (True, data) if known() else (False, None)       # someone else may have signed in meanwhile
+
+    def known(self, key):
+        return bool(self.app.driver and self.app.cfg["phone"] and hmac.compare_digest(key, self.app.cfg["phone_key"]))
 
     def _state(self, _):
         newest = next(iter(self.app.reviews()), [None])[0]

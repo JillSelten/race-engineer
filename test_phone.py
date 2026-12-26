@@ -5,12 +5,18 @@ import io
 import json
 import re
 import socket
+import struct
 import tempfile
+import threading
+import time
 import unittest
 import urllib.error
 import urllib.request
 from pathlib import Path
 from types import SimpleNamespace
+from unittest import mock
+
+import numpy as np
 
 import main
 import settings
@@ -18,6 +24,8 @@ import sim
 from accounts import Accounts
 from phone import scan_code
 from review import Recorder
+from station import RATE, Muted, Station
+from telemetry import F1Decoder
 
 CFG = json.loads((Path(__file__).parent / "config.json").read_text(encoding="utf-8"))
 
@@ -54,6 +62,9 @@ class PhoneTest(unittest.TestCase):
         cfg["claude"] = False
         cfg["phone_server"] = {"host": "127.0.0.1", "port": 0}
         self.accounts = Accounts(folder.name)
+        silent = mock.patch("voice.Speaker._load")                      # these tests don't need the real voice
+        silent.start()
+        self.addCleanup(silent.stop)
         self.app = main.App(cfg, None, NoGame(), self.accounts)
         self.api = main.Api(self.app)
         self.addCleanup(self.app.sign_out)
@@ -183,6 +194,135 @@ class PhoneTest(unittest.TestCase):
         self.api.change("phone", False)
         self.api.change("phone", True)
         self.assertEqual(self.json("state")["driver"], "Max")
+
+    def listen(self, path, seconds):
+        """What a player gets in the first few seconds, and when it got each part."""
+        got, start = [], time.monotonic()
+        with socket.create_connection(("127.0.0.1", self.app.phone.server.server_address[1]), 5) as s:
+            s.sendall(f"GET {path} HTTP/1.1\r\nHost: x\r\nIcy-MetaData: 1\r\n\r\n".encode())
+            s.settimeout(0.5)
+            while time.monotonic() - start < seconds:
+                try:
+                    data = s.recv(65536)
+                except TimeoutError:
+                    continue
+                if not data:
+                    break
+                got.append((time.monotonic() - start, data))
+        head, _, body = b"".join(d for _, d in got).partition(b"\r\n\r\n")
+        return head.decode(), body, got
+
+    def test_radio_for_the_xbox(self):
+        self.app.speaker.say = mock.Mock()
+        self.assertFalse(CFG["station"])
+        self.api.change("station", True)
+        self.assertIsNone(self.app.phone.server)                        # only for who plays on a console
+        self.api.change("console", True)
+        with mock.patch("main.my_address", return_value="192.168.1.20"):
+            said = self.api.settings()
+        self.assertEqual((said["station"], said["phone"]), ("http://192.168.1.20:0/radio", None))
+        self.assertIs(self.api.state(0)["station"], False)
+        tone = np.sin(np.arange(RATE // 2) / 5).astype("float32") * 0.5
+
+        def talk():
+            while not self.app.speaker.station.listeners:
+                time.sleep(0.01)
+            self.on_air = self.api.state(0)["station"]
+            time.sleep(0.3)
+            self.app.speaker.station.put(tone)
+        threading.Thread(target=talk, daemon=True).start()
+        head, body, _ = self.listen("/radio", 1.8)
+        self.assertTrue(head.startswith("HTTP/1.0 200") and "audio/wav" in head and "Content-Length" not in head, head)
+        self.assertEqual((body[:4], body[8:16], struct.unpack_from("<HHI", body, 20)), (b"RIFF", b"WAVEfmt ", (1, 1, RATE)))
+        sound = np.frombuffer(body[44:len(body) // 2 * 2], "<i2") / 32767
+        begin = int(np.argmax(np.abs(sound) > 0.01))
+        self.assertLess(np.abs(sound[begin:begin + len(tone) - 9] - tone[1:len(tone) - 8]).max(), 0.02)      # all of it, in one piece
+        self.assertFalse(sound[begin + len(tone):].any())               # and then silence
+        self.assertAlmostEqual(len(sound) / RATE, 1.8 + 0.5, delta=0.3)
+        self.assertIs(self.on_air, True)
+        self.assertEqual([c.args[0] for c in self.app.speaker.say.call_args_list], ["Radio check. I'm with you."])
+        self.listen("/radio", 0.2)
+        self.assertEqual(self.app.speaker.say.call_count, 1)            # a player that calls twice hears it once
+        self.app.speaker.station.put(tone)                              # nobody left, and that's fine
+        for path in (f"/{'0' * 16}/", f"/{'0' * 16}/icon.png", "/radio/", "/Radio", "/"):
+            self.assertEqual(self.get(path)[0], 404, path)              # the phone is still off
+        self.api.change("station", False)
+        self.assertIsNone(self.app.phone.server)
+
+    def test_radio_stops_when_you_turn_it_off(self):
+        self.app.speaker.say = mock.Mock()
+        self.api.change("console", True)
+        self.api.change("station", True)
+        self.api.change("phone", True)                                  # so the door stays open
+        threading.Timer(0.4, self.api.change, ("station", False)).start()
+        start = time.monotonic()
+        self.listen("/radio", 5)
+        self.assertLess(time.monotonic() - start, 2)
+        self.assertEqual(self.get("/radio")[0], 404)
+        self.assertEqual(self.json("state")["driver"], "Max")
+
+    def test_listen_on_the_phone(self):
+        self.app.speaker.say = mock.Mock()
+        self.api.change("phone", True)
+        key = self.app.cfg["phone_key"]
+        self.assertEqual((self.get("/radio")[0], self.get(f"/{'0' * 16}/listen")[0]), (404, 404))
+        head, body, _ = self.listen(f"/{key}/listen", 0.8)
+        self.assertIn("200", head[:15])
+        self.assertAlmostEqual(len(body) / 2 / RATE, 0.8, delta=0.25)
+        self.app.speaker.say.assert_not_called()
+        threading.Timer(0.3, self.api.new_phone_code).start()           # the old code stops working halfway
+        start = time.monotonic()
+        self.listen(f"/{key}/listen", 5)
+        self.assertLess(time.monotonic() - start, 2)
+
+    def test_engineer_on_the_radio_only(self):
+        """With the volume off, the whole message still goes out, at the speed of a real speaker."""
+        speaker, sent = self.app.speaker, []
+        self.app.cfg["voice"]["volume"] = 0.0
+        words = np.full(RATE, 0.25, "float32")
+        speaker._can_speak = lambda: True
+        speaker.synthesize = lambda sentence: (words, RATE)
+        speaker.say("Box, box.")                                        # nobody can hear it
+        speaker.queue.join()
+        on = threading.Event()
+        player = threading.Thread(target=speaker.station.play, args=(sent.append, lambda: not on.is_set()), daemon=True)
+        player.start()
+        time.sleep(0.1)
+        start = time.monotonic()
+        speaker.say("Box, box.")
+        speaker.queue.join()
+        took = time.monotonic() - start
+        time.sleep(0.4)
+        on.set()
+        player.join(2)
+        sound = np.frombuffer(b"".join(sent), "<i2")
+        self.assertEqual(np.count_nonzero(np.abs(sound - 8191) < 3) // 100, RATE // 100)
+        self.assertTrue(0.9 < took < 2.2, took)
+        self.assertEqual(speaker.station.listeners, [])
+
+    def test_player_that_went_away(self):
+        station = Station()
+        station.play(mock.Mock(side_effect=ConnectionResetError), lambda: True)
+        self.assertEqual(station.listeners, [])
+
+    def test_talk_button_on_a_console(self):
+        self.assertFalse(self.app.console_button())
+        self.app.f1 = SimpleNamespace(decoder=F1Decoder(), listen=mock.Mock(), poll=mock.Mock(return_value=None))
+        d = self.app.f1.decoder
+        for fmt in (2024, 2025, 2026):
+            press = lambda bits: [d.feed(p) for p in sim.packets(fmt=fmt, event=(b"BUTN", struct.pack("<I", bits)))]
+            self.app.cfg["console"] = True
+            press(0x00100000 | 1)
+            self.assertTrue(self.app.console_button(), fmt)
+            self.assertTrue(self.app.talk_pressed())
+            press(0x00200000 | 1)                                       # another one
+            self.assertFalse(self.app.console_button(), fmt)
+            press(0x00100000)
+            self.app.cfg["console"] = False                             # on a PC you choose the button in the app
+            self.assertFalse(self.app.console_button(), fmt)
+        self.app.cfg["console"] = True
+        d.action_at = time.monotonic() - 16                             # it got lost that you let go
+        self.assertFalse(self.app.console_button())
 
     def test_settings(self):
         cfg = copy.deepcopy(CFG)

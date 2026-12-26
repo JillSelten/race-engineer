@@ -83,16 +83,29 @@ Games that don't share live data, like Need for Speed, The Crew and Mario Kart, 
 
 ## Xbox and PlayStation
 
-The app itself runs on a Windows PC, because consoles don't allow an app like this next to a game. But F1 and Forza can send their data
-over your network, also from a console:
+An Xbox and a PlayStation don't let an app like this run next to a game, so the thinking happens on your Windows PC. But you can race on the
+console: F1 and Forza send their data over your network, and an Xbox can play your engineer's voice under the game.
 
 1. In the app: Settings > Game, tick "I play F1 or Forza on an Xbox or PlayStation". It shows the address of your PC.
 2. In F1: Settings > Telemetry Settings, UDP Telemetry on, UDP IP Address: the address of your PC, UDP Port: 20777. In Forza: Data Out with
    the same address and port.
 3. If Windows asks, let Race Engineer through the firewall on private networks.
 
-You hear your engineer from the PC, and the talk button is a key or a controller on the PC. The overlay and the radar show on the PC's
-screen, not on your TV. Gran Turismo 7 on a PlayStation works too, see the table. Not tested with a real console yet.
+**Your engineer on the Xbox itself:**
+
+1. In the app: Settings > Game, tick "Play my engineer through my Xbox, under the game". It shows an address that ends in `/radio`.
+2. On the Xbox, get the free app VLC from the Microsoft Store, open a network stream and type that address. You hear a radio check.
+3. Leave VLC playing, press the Xbox button and start your game.
+
+The voice comes a second or two later than on the PC, also "car left" and "car right". If it stops when the game starts, try the free app
+Screenbox, or listen on your phone. The radio is off until you turn it on. It has no code, so anyone on your network can listen to it.
+
+**Talk button (F1 23 and newer):** in the game's controls, put UDP Action 1 on a button. Hold it and speak to the microphone of the PC.
+
+**On a PlayStation,** or if the Xbox gives you trouble: open the [phone page](#on-your-phone) and press Listen live. That's also the quickest one.
+
+The overlay and the radar show on the PC's screen, not on your TV. Gran Turismo 7 on a PlayStation works too, see the table. The radio is
+tested with VLC on a PC, not with a real console yet.
 
 ## On your phone
 
@@ -102,9 +115,9 @@ A page that you put on your home screen, so there's nothing to install from an a
 2. Put your phone on the same Wi-Fi as the PC, scan the code with its camera and open the link.
 3. In the phone's browser menu, choose Add to Home Screen.
 
-It works while Race Engineer is open on the PC and you're signed in, and shows a new lap within a few seconds. The phone can only look, not
-change anything. It's off until you turn it on, and nothing leaves your own network. The page isn't encrypted, so use it on a network you
-trust: whoever has your code there can see your results. "Make a new code" shuts out phones with the old one. If the page can't find your PC
+It works while Race Engineer is open on the PC and you're signed in, and shows a new lap within a few seconds. Press Listen live to hear your
+engineer on the phone; keep its screen on. The phone can only look and listen, not change anything. It's off until you turn it on, and nothing leaves your own network. The page isn't encrypted, so use it on a network you
+trust: whoever has your code there can see your results and listen. "Make a new code" shuts out phones with the old one. If the page can't find your PC
 any more, its address has probably changed: scan the code again. Not tested on a real phone yet, only at the size of one.
 
 ## Changing tyres by voice (F1)
@@ -138,7 +151,7 @@ To run without installing, install [Python 3.13](https://www.python.org/download
 
 To release a new version: raise `VERSION` in `updates.py`, run the tests and `build.ps1`, commit and push, then
 
-    gh release create v1.9.1 dist/RaceEngineerSetup.exe --title "Race Engineer 1.9.1" --notes "What's new"
+    gh release create v1.10 dist/RaceEngineerSetup.exe --title "Race Engineer 1.10" --notes "What's new"
 
 Every installed app offers that release at its next start. The app checks the download against the SHA-256 that GitHub shows for it.
 

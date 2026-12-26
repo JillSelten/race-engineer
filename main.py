@@ -57,7 +57,7 @@ class App:
         self.driver = self.name = None
         self.boards, self.board_moved = {}, 0
         self.spotter, self.duel = Spotter(), Duel()
-        self.phone = Phone(self)
+        self.phone, self.next_check = Phone(self), 0.0
         self._clear()
 
     def _clear(self):
@@ -219,7 +219,18 @@ class App:
     def talk_pressed(self):
         if not self.driver or self.learning:
             return False
-        return self.button_held or (not self.typing and binding_down(self.cfg["push_to_talk"]))
+        return self.button_held or self.console_button() or (not self.typing and binding_down(self.cfg["push_to_talk"]))
+
+    def console_button(self):
+        """This PC can't see the controller of a console, but F1 tells when you hold the button you gave UDP Action 1."""
+        since = self.f1.decoder.action_at if self.f1 and self.cfg["console"] else None
+        return since is not None and time.monotonic() - since < 15      # it can get lost that you let go
+
+    def tuned_in(self):
+        """Someone put on the radio, so let them hear that it works. A player often calls twice."""
+        if time.monotonic() > self.next_check:
+            self.next_check = time.monotonic() + 20
+            self.speaker.say(translate("Radio check. I'm with you.", self.cfg["language"]), URGENT, ttl=20)
 
     def listen_loop(self):
         ears = tried = None
@@ -521,6 +532,7 @@ class Api:
                 "talk": binding_name(app.cfg["push_to_talk"], app.cfg["drive_with"]),
                 "review": [app.review_version, current["id"] if current and current["laps"] else None],
                 "phone": app.phone.problem or (time.monotonic() - app.phone.seen < 15 if app.phone.seen else None),
+                "station": app.phone.problem or app.phone.tuned > 0,
                 "look": app.cfg["look"], "overlay": app.cfg["overlay"], "radar": app.cfg["radar"], "units": app.cfg["units"], "can_demo": app.f1 is not None,
                 "start": {"auto": "your game", "f1": "F1"}.get(game, GAMES[game][0]),
                 "how": "F1 and a few other games need a setting turned on first. You can find it under Settings, Game." if game == "auto" else GAMES[game][1]}
@@ -576,12 +588,12 @@ class Api:
             print(f"[voice] {e!r}")
             speakers, microphones = [], []
         values, address = settings.personal(self._app.cfg), my_address()
-        link = self._app.phone.link(address) if address and self._app.phone.server else ""
+        link = self._app.phone.link(address) if address and self._app.phone.server and self._app.cfg["phone"] else ""
         return {"values": values, "games": GAMES, "devices": DEVICES, "radio": RADIO, "languages": LANGUAGES, "topics": TOPICS, "speakers": speakers,
                 "voices": {v: VOICES[v] for v in voices_for(values["language"])}, "microphones": microphones,
                 "claude_ready": self._app.brain.client is not None, "version": updates.VERSION,
                 "address": address, "port": self._app.cfg["f1_udp"]["port"],
-                "phone": {"link": link, "code": scan_code(link)} if link else None}
+                "phone": {"link": link, "code": scan_code(link)} if link else None, "station": self._app.phone.station_link(address)}
 
     def change(self, name, value):
         try:
@@ -598,7 +610,7 @@ class Api:
             self._app.show_board(name.partition("_")[0])
         elif name == "language":
             self._app.prepare_shouts()
-        elif name == "phone":
+        elif name in ("phone", "station", "console"):
             self._app.phone.follow()
         self._save()
 

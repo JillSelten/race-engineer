@@ -14,6 +14,7 @@ import numpy as np
 from dutch import DutchVoice
 from language import QUESTIONS, command, spoken
 from pads import DPAD, Pads
+from station import Muted, Station
 from updates import fetch
 
 RATE = 16000
@@ -93,6 +94,7 @@ class Speaker:
         self.kokoro, self.dutch, self.next_try = None, {}, 0.0
         self.shouts, self.ready, self.due = [], {}, None      # short calls, their sound, and the one to say right now
         self.making = threading.Lock()              # one sentence at a time
+        self.station = Station()                    # for an Xbox or a phone, always at full volume
         threading.Thread(target=self._run, daemon=True).start()
 
     def say(self, text, priority=1, ttl=12.0):
@@ -115,10 +117,16 @@ class Speaker:
     def _key(self, text):
         return self.settings["name"], self.settings["speed"], text
 
+    def _heard(self):
+        return self.settings["volume"] > 0 or bool(self.station.listeners)
+
     def _write(self, out, audio):
+        self.station.put(audio)
         out.write((audio * self.settings["volume"]).astype("float32").reshape(-1, 1))
 
     def _open(self):
+        if self.settings["volume"] == 0:
+            return Muted()
         import sounddevice as sd
         return sd.OutputStream(samplerate=VOICE_RATE, channels=1, dtype="float32", device=_device(self.settings["output"], "output"))
 
@@ -170,7 +178,7 @@ class Speaker:
             while text and self.hold.is_set():
                 time.sleep(0.05)
             if not text:
-                if self.due and ready and self.settings["volume"] > 0:
+                if self.due and ready and self._heard():
                     try:
                         with self._open() as out:
                             self._shout(out)
@@ -178,7 +186,7 @@ class Speaker:
                         print(f"[voice] {e!r}")
             elif time.monotonic() <= expires:
                 self.on_say(text)
-                if self._can_speak() and self.settings["volume"] > 0:
+                if self._can_speak() and self._heard():
                     self.speaking = True
                     try:
                         self._play(text)
