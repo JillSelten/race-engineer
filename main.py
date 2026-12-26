@@ -18,6 +18,7 @@ import updates
 from accounts import DATA, Accounts
 from brain import Brain
 from coach import Coach
+from duel import Duel
 from engineer import NORMAL, TIMED, TOPICS, URGENT, Engineer, lap_time
 from games import GAMES, sources
 from language import ENGLISH_NAMES, LANGUAGES, command, translate
@@ -55,7 +56,7 @@ class App:
         self.listening = self.button_held = self.typing = self.learning = False
         self.driver = self.name = None
         self.boards, self.board_moved = {}, 0
-        self.spotter = Spotter()
+        self.spotter, self.duel = Spotter(), Duel()
         self.phone = Phone(self)
         self._clear()
 
@@ -74,6 +75,7 @@ class App:
         self.later = {}                              # topic -> (when, what), held back during a fight
         self.engineer.reset(None)
         self.spotter.reset()
+        self.duel.reset(None)
         self.brain.history.clear()
         with self.radio_lock:
             self.radio.clear()
@@ -305,14 +307,17 @@ class App:
             self.speaker.shout(translate(shout, self.cfg["language"]))
         if snap:
             self.engineer.watch_fight(snap, self.spotter.tight, time.monotonic())
+            for text, ttl, short in self.duel.update(snap, any(self.spotter.told), self.engineer.box_lap == snap.lap, self.engineer.laps_to_go(snap)):
+                self.call(text, NORMAL, ttl, "duel", short)
         for p in points:
             if self.recorder.feed(p):
                 if self.recorder is self.my_recorder and self.recorder.session["track"]:     # no name, no record
                     self.records.add(self.recorder.session, self.recorder.session["laps"][-1], snap.car if snap else "")
                 self.review_version += 1
+                self.duel.learn(self.recorder.session)
                 self.brief = self._brief()
                 self.call(self.coach.lap_done(self.recorder.session, self.cfg["coaching"]), NORMAL, 12)
-            self.call(self.coach.feed(p, self.engineer.fighting), NORMAL, 4)
+            self.call(self.coach.feed(p, self.engineer.fighting or self.duel.busy), NORMAL, 4)
             if p.session in TIMED:
                 self.call(self.coach.split(p), NORMAL, 4, "laps")
             if isinstance(p, DriveSample):
@@ -324,7 +329,7 @@ class App:
             for call in self.engineer.update(snap, now):
                 self.call(call.text, call.priority, call.ttl, call.topic, call.brief)
             self.after_fight(now)
-            self.snap, self.plan = snap, self.engineer.strategy(snap)
+            self.snap, self.plan = snap, {**self.engineer.strategy(snap), **self.duel.facts()}
             self.announce_review(snap, now)
 
     def _report(self):

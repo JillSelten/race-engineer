@@ -314,7 +314,7 @@ class RFactor(Source):
         speed, late = math.hypot(*t.velocity), min(0.5, max(0.0, t.now - info.now))     # places come 5 times a second, so fill in between
         around = (me.dist / info.length) % 1
         near = {car.place - me.place: car for car in cars if abs(car.place - me.place) == 1 and car.finish == 0} if race else {}
-        rival = lambda side: {"name": near[side].name, "position": near[side].place} if side in near else None
+        rival = lambda side: {"name": near[side].name, "position": near[side].place, "in_pit": bool(near[side].in_pits)} if side in near else None
         others = [(car.id, x, -z, y) for car in cars if car.id in spots and car.id != me.id and not car.in_pits and car.finish == 0
                   for x, y, z in (spots[car.id][1],)]
         dents = {"front": max(t.dents[0], t.dents[1], t.dents[7]), "right side": t.dents[2], "rear": max(t.dents[3:6]), "left side": t.dents[6]}
@@ -571,7 +571,8 @@ class IRacing(Source):
         for side in (-1, 1) if race and position and behind else ():
             if position + side > 0 and position + side in places:
                 i = places.index(position + side)
-                near[side] = {"name": self.about["drivers"].get(i, ("",))[0], "position": position + side}
+                near[side] = {"name": self.about["drivers"].get(i, ("",))[0], "position": position + side,
+                              "in_pit": bool((value("CarIdxOnPitRoad", ()) or {i: 0})[i])}
                 gaps[side] = abs(behind[i] - behind[me]) or None
         # It only tells how far round everyone is, and on which side there's a car.
         length, around_lap, pits = self.about["length"], value("CarIdxLapDistPct", ()), value("CarIdxOnPitRoad", ())

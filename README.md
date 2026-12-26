@@ -18,6 +18,8 @@ and more. Windows only.
   it where you like. It only shows when the game runs windowed or borderless.
 - **Car radar:** only the cars, drawn on top of the game without a box around them. You see everyone within a second of you. Whoever
   chases you is green, then orange, and red when they're right there. Press Radar in the app and drag it where you like.
+- **Attack and defend:** says when you're catching someone or someone is catching you, how much a lap and whose tyres are fresher. Just
+  before a good place to pass it says attack, or defend if the car behind is close enough to try. It finds those places in your own laps.
 - **Spotter:** "car left", "car right", "three wide" and "clear", a warning when a fast car comes up behind you, and who you passed
   or who passed you. These short calls cut in on whatever your engineer is saying.
   While you're fighting someone you only hear what you need right then; the rest waits until it's calm. The names need a game that shares them.
@@ -135,7 +137,7 @@ To run without installing, install [Python 3.13](https://www.python.org/download
 
 To release a new version: raise `VERSION` in `updates.py`, run the tests and `build.ps1`, commit and push, then
 
-    gh release create v1.8 dist/RaceEngineerSetup.exe --title "Race Engineer 1.8" --notes "What's new"
+    gh release create v1.9 dist/RaceEngineerSetup.exe --title "Race Engineer 1.9" --notes "What's new"
 
 Every installed app offers that release at its next start. The app checks the download against the SHA-256 that GitHub shows for it.
 

@@ -7,6 +7,7 @@ from dataclasses import asdict
 
 import anthropic
 
+import duel
 from engineer import TIMED, count, difference, drop_zone, lap_time, off_the_front, tidy
 from language import ENGLISH_NAMES, GAME_PHRASES, command, keywords, plain, translate
 from names import driver_name, start
@@ -25,6 +26,8 @@ You can only talk. You cannot change tyres, setup or anything else in the game, 
 "driving" describes how this driver drives and the setup changes already worked out for them. When asked about setup,
 handling or going faster, use those changes and tips rather than making up your own values. "drives_with" is a wheel,
 controller or keyboard, so give driving tips that fit it.
+In a race, "catching_car_ahead_s_per_lap" and "car_behind_catching_s_per_lap" are seconds gained every lap, below zero is lost, and
+"best_corner_to_pass" counts the corners from the start line. Use them when asked whether to attack or defend.
 The question comes from speech recognition, so read past small mishearings."""
 
 
@@ -148,6 +151,8 @@ def local_answer(question, snap, plan, style):
         if not setups:
             return style["review"]
         return style["tips"][0] if style["tips"] else summary(style)
+    if has("attack", "attacking", "overtake", "overtaking", "pass", "defend", "defending"):
+        return duel.answer(snap, plan)
     if has("losing", "lose", "lost", "gain", "gained", "corner", "corners", "brake", "braking", "throttle", "coach"):
         return style["review"]
     if has("record", "pb") or (has("best") and has("lap", "laps", "time")):

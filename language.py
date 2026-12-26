@@ -39,6 +39,31 @@ You're P{0}.|Vas P{0}.|Tu es P{0}.|Sei P{0}.|Você está em P{0}.|Je staat P{0}.
 {0} to the car ahead, {1} to the one behind.|{0} con el de delante, {1} con el de detrás.|{0} sur la voiture devant, {1} sur celle de derrière.|{0} da quello davanti, {1} su quello dietro.|{0} para o carro da frente, {1} para o de trás.|{0} op de auto voor je, {1} op die achter je.
 {0} is {1} seconds ahead.|{0} va {1} segundos por delante.|{0} est {1} secondes devant.|{0} è {1} secondi davanti.|{0} está {1} segundos à frente.|{0} zit {1} seconden voor je.
 {0} is {1} seconds behind.|{0} va {1} segundos por detrás.|{0} est {1} secondes derrière.|{0} è {1} secondi dietro.|{0} está {1} segundos atrás.|{0} zit {1} seconden achter je.
+You're catching the car ahead, {0} a lap.|Estás alcanzando al de delante, {0} por vuelta.|Tu rattrapes la voiture devant, {0} par tour.|Stai prendendo quello davanti, {0} al giro.|Você está alcançando o carro da frente, {0} por volta.|Je haalt de auto voor je in, {0} per ronde.
+You're catching them, {0} a lap.|Lo estás alcanzando, {0} por vuelta.|Tu le rattrapes, {0} par tour.|Lo stai prendendo, {0} al giro.|Você está alcançando, {0} por volta.|Je loopt op hem in, {0} per ronde.
+You're catching {0}, {1} a lap.|Estás alcanzando a {0}, {1} por vuelta.|Tu rattrapes {0}, {1} par tour.|Stai prendendo {0}, {1} al giro.|Você está alcançando {0}, {1} por volta.|Je loopt in op {0}, {1} per ronde.
+You'll be there in about {0} [lap/laps].|Lo tendrás en unas {0} [vuelta/vueltas].|Tu y seras dans environ {0} [tour/tours].|Ci sarai tra circa {0} [giro/giri].|Você chega nele em cerca de {0} [volta/voltas].|Je bent er over ongeveer {0} [ronde/ronden].
+The car behind is catching you, {0} a lap.|El de detrás te está alcanzando, {0} por vuelta.|La voiture derrière te rattrape, {0} par tour.|Quello dietro ti sta prendendo, {0} al giro.|O carro de trás está te alcançando, {0} por volta.|De auto achter je loopt in, {0} per ronde.
+They're catching you, {0} a lap.|Te está alcanzando, {0} por vuelta.|Il te rattrape, {0} par tour.|Ti sta prendendo, {0} al giro.|Está te alcançando, {0} por volta.|Die loopt in, {0} per ronde.
+{0} is catching you, {1} a lap.|{0} te está alcanzando, {1} por vuelta.|{0} te rattrape, {1} par tour.|{0} ti sta prendendo, {1} al giro.|{0} está te alcançando, {1} por volta.|{0} loopt op je in, {1} per ronde.
+They'll be here in about {0} [lap/laps].|Lo tendrás detrás en unas {0} [vuelta/vueltas].|Il sera là dans environ {0} [tour/tours].|Sarà qui tra circa {0} [giro/giri].|Chega em cerca de {0} [volta/voltas].|Die is er over ongeveer {0} [ronde/ronden].
+They're pulling away, {0} a lap.|Se está escapando, {0} por vuelta.|Il s'éloigne, {0} par tour.|Si sta allontanando, {0} al giro.|Está se afastando, {0} por volta.|Die loopt weg, {0} per ronde.
+Their tyres are {0} laps older than yours.|Sus neumáticos tienen {0} vueltas más que los tuyos.|Ses pneus ont {0} tours de plus que les tiens.|Le sue gomme hanno {0} giri più delle tue.|Os pneus dele têm {0} voltas a mais que os seus.|Zijn banden zijn {0} ronden ouder dan die van jou.
+Their tyres are {0} laps fresher than yours.|Sus neumáticos tienen {0} vueltas menos que los tuyos.|Ses pneus ont {0} tours de moins que les tiens.|Le sue gomme hanno {0} giri meno delle tue.|Os pneus dele têm {0} voltas a menos que os seus.|Zijn banden zijn {0} ronden verser dan die van jou.
+Attack into the next corner.|Ataca en la próxima curva.|Attaque au prochain virage.|Attacca alla prossima curva.|Ataque na próxima curva.|Val aan in de volgende bocht.
+Defend into the next corner, cover the inside.|Defiende en la próxima curva, cubre el interior.|Défends au prochain virage, couvre l'intérieur.|Difendi alla prossima curva, copri l'interno.|Defenda na próxima curva, cubra a parte de dentro.|Verdedig in de volgende bocht, dek de binnenkant af.
+Your battery is low.|Tienes poca batería.|Ta batterie est faible.|La batteria è scarica.|Sua bateria está baixa.|Je accu is bijna leeg.
+Charge it first, then attack.|Cárgala primero y luego ataca.|Recharge-la d'abord, puis attaque.|Prima ricaricala, poi attacca.|Carregue primeiro, depois ataque.|Laad eerst op, val dan aan.
+{0} behind you is boxing.|{0}, detrás de ti, entra a boxes.|{0}, derrière toi, rentre aux stands.|{0}, dietro di te, rientra ai box.|{0}, atrás de você, vai para o box.|{0} achter je gaat naar binnen.
+{0} is boxing.|{0} entra a boxes.|{0} rentre aux stands.|{0} rientra ai box.|{0} vai para o box.|{0} gaat naar binnen.
+Push now.|Aprieta ahora.|Attaque maintenant.|Spingi adesso.|Acelere agora.|Nu alles geven.
+Push now to stay ahead.|Aprieta ahora para seguir delante.|Attaque maintenant pour rester devant.|Spingi adesso per restare davanti.|Acelere agora para ficar na frente.|Nu alles geven om voor te blijven.
+Attack.|Ataca.|Attaque.|Attacca.|Ataque.|Val aan.
+Defend.|Defiende.|Défends.|Difendi.|Defenda.|Verdedig.
+Not yet.|Todavía no.|Pas encore.|Non ancora.|Ainda não.|Nog niet.
+Save that for the race.|Guárdalo para la carrera.|Garde ça pour la course.|Tienilo per la gara.|Guarde isso para a corrida.|Bewaar dat voor de race.
+There's nobody close enough to fight.|No hay nadie cerca con quien luchar.|Il n'y a personne d'assez proche.|Non c'è nessuno abbastanza vicino.|Não há ninguém perto o bastante.|Er is niemand dichtbij genoeg.
+Your best chance to pass is into corner {0}.|Tu mejor ocasión para adelantar es la curva {0}.|Ta meilleure chance de dépasser est au virage {0}.|La migliore occasione per passare è la curva {0}.|Sua melhor chance de passar é na curva {0}.|Je beste kans om in te halen is bocht {0}.
 {0} is right behind you.|{0} está justo detrás de ti.|{0} est juste derrière toi.|{0} è proprio dietro di te.|{0} está logo atrás de você.|{0} zit vlak achter je.
 Nobody ahead.|Nadie delante.|Personne devant.|Nessuno davanti.|Ninguém na frente.|Niemand voor je.
 Nobody behind.|Nadie detrás.|Personne derrière.|Nessuno dietro.|Ninguém atrás.|Niemand achter je.
@@ -327,7 +352,7 @@ SOUNDS_LIKE = {"nl": {"virtual": "vurtjoewel", "safety car": "seefti kar", "race
 
 # Words a driver may use (without accents), and the English word the built-in answers listen for.
 HEARD = {
-    "es": {"setup": r"setup|reglajes?|configuracion|ajustes?", "understeer": r"subvira\w*", "oversteer": r"sobrevira\w*",
+    "es": {"attack": r"atac\w*|adelantar\w*|adelanto", "defend": r"defend\w*|defiend\w*", "setup": r"setup|reglajes?|configuracion|ajustes?", "understeer": r"subvira\w*", "oversteer": r"sobrevira\w*",
            "faster": r"rapido|mejor(?:ar|o)|estilo", "corner": r"pierdo|perdiendo|perder|gano|ganando|curvas?|fren\w+|acelera\w*",
            "fuel": r"combustible|gasolina", "box": r"box|boxes|pits?|parar|parada|estrategia",
            "tyres": r"neumaticos?|ruedas?|gomas?|desgaste", "gap": r"distancia|diferencia|delante|detras",
@@ -337,7 +362,7 @@ HEARD = {
            "soft": r"bland[oa]s?|suaves?", "medium": r"medi[oa]s?", "hard": r"dur[oa]s?", "inter": r"intermedi[oa]s?",
            "start": r"salida", "radio": r"radio",
            "should": r"debo|deberia|cuando|cuales|que|cual|como|si|no|estan?"},
-    "fr": {"setup": r"setup|reglages?", "understeer": r"sous ?vir\w*", "oversteer": r"sur ?vir\w*",
+    "fr": {"attack": r"attaqu\w*|depass\w*|doubl\w*", "defend": r"defend\w*", "setup": r"setup|reglages?", "understeer": r"sous ?vir\w*", "oversteer": r"sur ?vir\w*",
            "faster": r"vite|rapide|ameliorer|progresser|style", "corner": r"perds?|perdu|gagne\w*|virages?|frein\w*|accelera\w*",
            "fuel": r"carburant|essence", "box": r"box|stands?|arret\w*|strategie",
            "tyres": r"pneus?|gommes?|usure", "gap": r"ecarts?|devant|derriere", "damage": r"degats?|dommages?|aileron|casse",
@@ -347,7 +372,7 @@ HEARD = {
            "hard": r"dure?s?", "inter": r"inter\w*",
            "start": r"depart", "radio": r"radio",
            "should": r"dois|devrais|quand|quels?|quelles?|comment|pourquoi|si|pas|est|sont"},
-    "it": {"setup": r"setup|assetto", "understeer": r"sottosterz\w*", "oversteer": r"sovrasterz\w*",
+    "it": {"attack": r"attacc\w*|sorpass\w*|superar\w*", "defend": r"difend\w*", "setup": r"setup|assetto", "understeer": r"sottosterz\w*", "oversteer": r"sovrasterz\w*",
            "faster": r"veloc[ei]|migliorare|stile", "corner": r"perdo|perdendo|guadagn\w*|curv[ae]|fren\w+|accelera\w*",
            "fuel": r"carburante|benzina", "box": r"box|pit|sosta|fermar\w*|strategia",
            "tyres": r"gomm[ae]|pneumatic[oi]|usura", "gap": r"distacc\w*|davanti|dietro", "damage": r"dann[oi]|ala|rott[oa]",
@@ -357,7 +382,7 @@ HEARD = {
            "hard": r"dur[ae]", "inter": r"intermedi[ae]?",
            "start": r"partenza", "radio": r"radio",
            "should": r"devo|dovrei|quando|quali|quale|come|perche|se|non|sono"},
-    "pt": {"setup": r"setup|acerto|ajustes?|configuracao", "understeer": r"subester\w*", "oversteer": r"sobre ?ester\w*",
+    "pt": {"attack": r"atac\w*|ataque|ultrapass\w*", "defend": r"defend\w*", "setup": r"setup|acerto|ajustes?|configuracao", "understeer": r"subester\w*", "oversteer": r"sobre ?ester\w*",
            "faster": r"rapido|melhorar|estilo", "corner": r"perco|perdendo|perder|ganh\w*|curvas?|fre[ia]\w*|acelera\w*",
            "fuel": r"combustivel|gasolina", "box": r"box|boxes|pit|parar|parada|estrategia", "tyres": r"pneus?|desgaste",
            "gap": r"distancia|diferenca|frente|atras", "damage": r"danos?|asa|quebr\w*", "weather": r"clima|previsao",
@@ -366,7 +391,7 @@ HEARD = {
            "soft": r"maci[oa]s?|leves?", "medium": r"medios?", "hard": r"duros?", "inter": r"intermediarios?",
            "start": r"largada", "radio": r"radio",
            "should": r"devo|deveria|quando|quais|qual|como|se|nao|estao"},
-    "nl": {"setup": r"setup|set up|afstelling|afstellen|instelling\w*", "understeer": r"onderst\w*|understeer", "oversteer": r"overst\w*|oversteer",
+    "nl": {"attack": r"aanval\w*|aanvallen|inhalen|val aan", "defend": r"verdedig\w*", "setup": r"setup|set up|afstelling|afstellen|instelling\w*", "understeer": r"onderst\w*|understeer", "oversteer": r"overst\w*|oversteer",
            "faster": r"sneller|verbeter\w*|rijstijl|stijl", "corner": r"verlies|verlie[sz]\w*|win|bocht\w*|rem\w*|gas",
            "fuel": r"brandstof|benzine|fuel", "box": r"box\w*|pits?|pitstop\w*|stop\w*|strategie|binnen\w*",
            "tyres": r"band|banden|slijtage", "gap": r"afstand\w*|verschil|gat|wie|achter(?: mij| me)?|voor (?:mij|me)",
@@ -407,33 +432,33 @@ COMMANDS = {
 QUESTIONS = {
     "en": ("Weather.", "Weather update.", "What's the weather?", "Setup.", "Set up.", "My setup.", "Radio check.", "How was my start?",
            "Fuel.", "How's my fuel?", "Tyres.", "Tires.", "How are my tyres?", "How are my tires?", "Gaps.", "What's the gap?", "Who's behind me?",
-           "Who's ahead?", "Pit stop.", "Should I box?", "Pit window.", "Box.", "Damage.", "Do I have damage?", "Corners.",
+           "Who's ahead?", "Should I attack?", "Should I defend?", "Can I overtake?", "Pit stop.", "Should I box?", "Pit window.", "Box.", "Damage.", "Do I have damage?", "Corners.",
            "Where am I losing time?", "Laps left.", "How many laps left?", "Position.", "What position am I in?", "Last lap time.",
            "What's my best lap?", "Be quiet.", "Say that again.", "Repeat.", "Talk to me.", "Change tyres to soft.",
            "Change tyres to medium.", "Change tyres to hard."),
     "es": ("El clima.", "¿Cómo está el clima?", "¿Va a llover?", "Reglajes.", "Setup.", "Prueba de radio.", "¿Cómo fue mi salida?",
            "Combustible.", "¿Cómo voy de combustible?", "Neumáticos.", "¿Cómo están mis neumáticos?", "¿Cuál es la distancia?",
-           "¿Quién va detrás?", "¿Quién va delante?", "¿Cuándo entro a boxes?", "Parada en boxes.", "Daños.", "¿Tengo daños?", "Curvas.",
+           "¿Quién va detrás?", "¿Quién va delante?", "¿Ataco?", "¿Defiendo?", "¿Cuándo entro a boxes?", "Parada en boxes.", "Daños.", "¿Tengo daños?", "Curvas.",
            "¿Dónde pierdo tiempo?", "¿Cuántas vueltas quedan?", "Mi posición.", "Última vuelta.", "¿Cuál es mi mejor vuelta?", "Silencio.",
            "Repite.", "Háblame.", "Cambia a neumáticos blandos.", "Cambia a neumáticos medios.", "Cambia a neumáticos duros."),
     "fr": ("La météo.", "Quelle est la météo ?", "Est-ce qu'il va pleuvoir ?", "Réglages.", "Setup.", "Test radio.",
            "Comment était mon départ ?", "Carburant.", "Combien de carburant ?", "Les pneus.", "Comment sont mes pneus ?", "Quel est l'écart ?",
-           "Qui est derrière ?", "Qui est devant ?", "Quand est-ce que je m'arrête ?", "Arrêt aux stands.", "Dégâts.",
+           "Qui est derrière ?", "Qui est devant ?", "J'attaque ?", "Je défends ?", "Quand est-ce que je m'arrête ?", "Arrêt aux stands.", "Dégâts.",
            "Est-ce que j'ai des dégâts ?", "Les virages.", "Où est-ce que je perds du temps ?", "Combien de tours il reste ?", "Ma position.",
            "Mon dernier tour.", "Mon meilleur tour ?", "Silence.", "Répète.", "Parle-moi.", "Mets les pneus tendres.", "Mets les pneus médiums.",
            "Mets les pneus durs."),
     "it": ("Il meteo.", "Com'è il meteo?", "Pioverà?", "Assetto.", "Setup.", "Prova radio.", "Com'è andata la partenza?", "Carburante.",
-           "Quanto carburante ho?", "Le gomme.", "Come sono le gomme?", "Qual è il distacco?", "Chi c'è dietro?", "Chi c'è davanti?",
+           "Quanto carburante ho?", "Le gomme.", "Come sono le gomme?", "Qual è il distacco?", "Chi c'è dietro?", "Chi c'è davanti?", "Attacco?", "Mi difendo?",
            "Quando mi fermo ai box?", "Pit stop.", "Danni.", "Ho dei danni?", "Le curve.", "Dove perdo tempo?", "Quanti giri mancano?",
            "La mia posizione.", "Ultimo giro.", "Il mio miglior giro?", "Silenzio.", "Ripeti.", "Parlami.", "Metti le gomme morbide.",
            "Metti le gomme medie.", "Metti le gomme dure."),
     "pt": ("O clima.", "Como está o clima?", "Vai chover?", "Acerto.", "Setup.", "Teste de rádio.", "Como foi minha largada?", "Combustível.",
            "Quanto combustível eu tenho?", "Os pneus.", "Como estão meus pneus?", "Qual é a distância?", "Quem está atrás?",
-           "Quem está na frente?", "Quando eu paro no box?", "Parada no box.", "Danos.", "Eu tenho danos?", "As curvas.",
+           "Quem está na frente?", "Eu ataco?", "Eu defendo?", "Quando eu paro no box?", "Parada no box.", "Danos.", "Eu tenho danos?", "As curvas.",
            "Onde eu perco tempo?", "Quantas voltas faltam?", "Minha posição.", "Última volta.", "Qual é minha melhor volta?", "Silêncio.",
            "Repete.", "Fala comigo.", "Troca para pneus macios.", "Troca para pneus médios.", "Troca para pneus duros."),
     "nl": ("Het weer.", "Hoe is het weer?", "Gaat het regenen?", "Afstelling.", "Setup.", "Radiocheck.", "Hoe was mijn start?", "Brandstof.",
-           "Hoeveel brandstof heb ik?", "Banden.", "Hoe zijn mijn banden?", "Wat is de afstand?", "Wie zit er achter me?", "Wie zit er voor me?",
+           "Hoeveel brandstof heb ik?", "Banden.", "Hoe zijn mijn banden?", "Wat is de afstand?", "Wie zit er achter me?", "Wie zit er voor me?", "Moet ik aanvallen?", "Moet ik verdedigen?",
            "Pitstop.", "Wanneer moet ik stoppen?", "Moet ik naar binnen?", "Schade.", "Heb ik schade?", "Bochten.", "Waar verlies ik tijd?",
            "Hoeveel ronden nog?", "Mijn positie.", "Laatste ronde.", "Wat is mijn beste ronde?", "Wees stil.", "Herhaal dat.", "Praat weer.",
            "Wissel naar softs.", "Wissel naar mediums.", "Wissel naar hards."),

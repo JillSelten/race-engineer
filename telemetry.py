@@ -58,6 +58,7 @@ class Snapshot:
     pit_stop_ms: int = 0              # how long you stood still, while you're in the pits
     to_serve: str = ""                # drive-through / stop-go, until you've served it
     overtake_ready: bool = False
+    drs: bool = False                 # you have DRS, or get it in a moment (F1)
     # Practice, qualifying and time trial. Times are 0 while unknown.
     lap_type: str = ""                # out lap / in lap, empty for a normal lap
     best_ms: int = 0                  # your best lap this session
@@ -436,9 +437,18 @@ class F1Decoder:
 
     def _rival(self, laps, i):
         status = STATUS.unpack_from(self.packets[7], i * self.layout["status"])
-        return {**self._who(i), "position": laps[i][13],
+        return {**self._who(i), "position": laps[i][13], "in_pit": laps[i][15] != 0,
+                "drs_or_overtake_mode": self._drs(status) or self._overtake(i),
                 "last_lap_ms": laps[i][0], "tyre": COMPOUNDS.get(status[14], "unknown"),
                 "tyre_age_laps": status[15], "pit_stops": laps[i][16]}
+
+    @staticmethod
+    def _drs(status):
+        return bool(status[11] or status[12])       # you may open it now, or in this many metres
+
+    def _overtake(self, i):
+        """The 2026 rules have an overtake mode instead of DRS."""
+        return bool(16 in self.packets and self.packets[16][i * 10 + 4])
 
     def _near(self, laps):
         """The cars on track around you. In F1 a car that's in the garage or out of the race keeps its last place."""
@@ -484,10 +494,6 @@ class F1Decoder:
         session = _session_name(kind)
         race = session == "race"
         place = {l[13]: i for i, l in enumerate(laps) if l[13]}
-        overtake = False
-        if 16 in p:                                 # 2026 rules: overtake mode replaces DRS
-            aero = p[16][me * 10: me * 10 + 10]
-            overtake = bool(aero[4])
         news = tuple(self.news)
         self.news.clear()
         return Snapshot(
@@ -519,7 +525,8 @@ class F1Decoder:
             track_temp=track_t, air_temp=air_t, ers_percent=round(100 * ers / ERS_MAX_J),
             clock=self.moved_at, speed=struct.unpack_from("<H", p[6], me * lay["telem"])[0], place=self._motion(me)[:3:2] if 0 in p else None,
             near=() if kind == 18 else self._near(laps) if 0 in p else None,          # the others in time trial are ghosts
-            pit_window=(s[653], s[654]) if s[653] else None, pit_rejoin=s[655] if s[653] else 0, overtake_ready=overtake)
+            pit_window=(s[653], s[654]) if s[653] else None, pit_rejoin=s[655] if s[653] else 0, overtake_ready=self._overtake(me),
+            drs=self._drs(status))
 
 
 class F1Source:

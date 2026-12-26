@@ -11,7 +11,7 @@ TIMED = ("qualifying", "time trial")        # sessions that are all about one la
 FIGHT = 0.6                                 # seconds between you and someone else
 SLOW_LAP = 1.07                             # this much slower than your best is a cool-down lap or a spin
 TOPICS = {"laps": "Lap and sector times, time left", "position": "Places won and lost", "gaps": "Cars close to you",
-          "spotter": "Car left, car right and fast cars behind you",
+          "spotter": "Car left, car right and fast cars behind you", "duel": "When to attack and when to defend",
           "fuel": "Fuel", "pit": "Pit window and box calls", "tyres": "Tyres", "weather": "Weather", "flags": "Flags and safety cars",
           "damage": "Damage and penalties", "news": "Race news, like fastest laps",
           "setup": "Setup ideas and reviews"}
