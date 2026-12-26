@@ -24,7 +24,7 @@ import sim
 from accounts import Accounts
 from phone import scan_code
 from review import Recorder
-from station import RATE, Muted, Station
+from station import RATE, Beacon, Station
 from telemetry import F1Decoder
 
 CFG = json.loads((Path(__file__).parent / "config.json").read_text(encoding="utf-8"))
@@ -248,6 +248,32 @@ class PhoneTest(unittest.TestCase):
             self.assertEqual(self.get(path)[0], 404, path)              # the phone is still off
         self.api.change("station", False)
         self.assertIsNone(self.app.phone.server)
+
+    def test_an_xbox_can_find_it(self):
+        self.api.change("phone", True)
+        port = self.app.phone.server.server_address[1]
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as xbox:
+            xbox.settimeout(0.4)
+
+            def ask(text=Beacon.ASK):
+                xbox.sendto(text, ("127.0.0.1", port))
+                try:
+                    return xbox.recvfrom(100)[0]
+                except OSError:                                         # nobody there
+                    return None
+            self.assertIsNone(ask())                                    # only while the radio is on
+            self.api.change("console", True)
+            self.api.change("station", True)
+            self.assertEqual(ask(), b"race-engineer %d" % port)
+            self.assertIsNone(ask(b"who are you?"))
+            self.assertIsNone(ask(b"x" * 5000))
+            self.assertEqual(ask(), b"race-engineer %d" % port)
+            self.api.change("station", False)
+            self.assertIsNone(ask())
+            self.api.change("station", True)
+            self.assertEqual(ask(), b"race-engineer %d" % port)
+            self.app.sign_out()
+            self.assertIsNone(ask())
 
     def test_radio_stops_when_you_turn_it_off(self):
         self.app.speaker.say = mock.Mock()

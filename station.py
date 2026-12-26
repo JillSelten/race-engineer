@@ -3,6 +3,7 @@
 An Xbox doesn't let an app like this run next to a game, but it does play music under one. So a music app there plays this. In
 between two messages it sends silence, because a player gives up on a station that stops sending.
 """
+import socket
 import struct
 import threading
 import time
@@ -32,6 +33,32 @@ class Muted:
     def write(self, audio):
         self.end = max(self.end, time.monotonic()) + len(audio) / RATE
         time.sleep(max(0, self.end - time.monotonic() - 0.1))
+
+
+class Beacon:
+    """Answers an Xbox that asks the whole network where the radio is, so you don't have to type an address with a controller."""
+    ASK, HERE = b"race-engineer?", b"race-engineer %d"
+
+    def __init__(self, host, port):
+        self.port, self.sock = port, socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        try:
+            self.sock.bind((host, port))
+        except OSError:
+            self.sock.close()
+            raise
+        threading.Thread(target=self._run, daemon=True).start()
+
+    def _run(self):
+        while self.sock.fileno() != -1:
+            try:
+                data, who = self.sock.recvfrom(2048)
+                if data == self.ASK:
+                    self.sock.sendto(self.HERE % self.port, who)
+            except OSError:                                     # someone else's junk, or we're closed
+                time.sleep(0.05)
+
+    def close(self):
+        self.sock.close()
 
 
 class Station:

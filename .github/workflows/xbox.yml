@@ -1,0 +1,66 @@
+# Builds the Xbox app, runs it with sound, and puts it through Microsoft's own check for the store.
+name: Xbox app
+on:
+  push:
+    paths: ["xbox/**", station.py, .github/workflows/xbox.yml]
+permissions:
+  contents: read
+concurrency:
+  group: xbox-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: microsoft/setup-msbuild@v3
+      - run: msbuild xbox\RaceEngineerRadio.csproj -restore -m -v:m -p:Configuration=Release -p:Platform=x64 -p:UapAppxPackageBuildMode=StoreUpload -p:AppxPackageDir=${{ github.workspace }}\out\
+      - uses: actions/upload-artifact@v7
+        with: { name: package, path: out, if-no-files-found: error }
+  sound:
+    needs: build
+    runs-on: windows-2022
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with: { name: package, path: out }
+      - uses: LABSN/sound-ci-helpers@19599c3a177e6420c061a473b5aa63d1bc73c925
+      - run: pip install -q numpy sounddevice psutil pillow
+      - shell: powershell
+        run: |
+          .\xbox\install.ps1 out
+          Set-NetFirewallProfile -All -Enabled False      # the app and the radio are on one machine here, which Windows normally keeps apart
+          Set-DisplayResolution -Width 1920 -Height 1080 -Force
+      - shell: powershell
+        run: |
+          CheckNetIsolation LoopbackExempt -a "-n=$env:FAMILY"
+          Start-Process CheckNetIsolation -ArgumentList 'LoopbackExempt', '-is', "-n=$env:FAMILY" -WindowStyle Hidden
+          python -u xbox\test_app.py $env:FAMILY pictures; exit $LASTEXITCODE
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: pictures, path: pictures }
+  store-check:
+    needs: build
+    runs-on: windows-2022
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with: { name: package, path: out }
+      - shell: powershell
+        run: |
+          .\xbox\install.ps1 out
+      - shell: powershell
+        run: |
+          $kit = "${env:ProgramFiles(x86)}\Windows Kits\10\App Certification Kit\appcert.exe"
+          & $kit reset
+          & $kit test -appxpackagepath $env:PACKAGE -reportoutputpath "$pwd\report.xml"
+          $report = [xml](Get-Content report.xml -Encoding utf8)
+          "overall: $($report.REPORT.OVERALL_RESULT)"
+          $report.SelectNodes('//TEST') | ForEach-Object { "$($_.RESULT.InnerText)  $($_.NAME)  $(($_.MESSAGES.MESSAGE | ForEach-Object { $_.TEXT }) -join ' | ')" }
+          if ($report.REPORT.OVERALL_RESULT -eq 'FAIL') { exit 1 }
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: report, path: report.xml }

@@ -5,3 +5,5 @@ driver.json
 .env
 .claude/
 dist/
+xbox/bin/
+xbox/obj/

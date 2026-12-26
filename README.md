@@ -100,6 +100,9 @@ console: F1 and Forza send their data over your network, and an Xbox can play yo
 The voice comes a second or two later than on the PC, also "car left" and "car right". If it stops when the game starts, try the free app
 Screenbox, or listen on your phone. The radio is off until you turn it on. It has no code, so anyone on your network can listen to it.
 
+Our own app for the Xbox, Race Engineer Radio, is in [xbox](xbox). It finds your PC by itself, so there's no address to type. It isn't in the
+store yet, see [what it needs](xbox/STORE.md).
+
 **Talk button (F1 23 and newer):** in the game's controls, put UDP Action 1 on a button. Hold it and speak to the microphone of the PC.
 
 **On a PlayStation,** or if the Xbox gives you trouble: open the [phone page](#on-your-phone) and press Listen live. That's also the quickest one.
@@ -119,6 +122,8 @@ It works while Race Engineer is open on the PC and you're signed in, and shows a
 engineer on the phone; keep its screen on. The phone can only look and listen, not change anything. It's off until you turn it on, and nothing leaves your own network. The page isn't encrypted, so use it on a network you
 trust: whoever has your code there can see your results and listen. "Make a new code" shuts out phones with the old one. If the page can't find your PC
 any more, its address has probably changed: scan the code again. Not tested on a real phone yet, only at the size of one.
+
+What happens to your data is in [PRIVACY.md](PRIVACY.md).
 
 ## Changing tyres by voice (F1)
 
@@ -151,7 +156,7 @@ To run without installing, install [Python 3.13](https://www.python.org/download
 
 To release a new version: raise `VERSION` in `updates.py`, run the tests and `build.ps1`, commit and push, then
 
-    gh release create v1.10 dist/RaceEngineerSetup.exe --title "Race Engineer 1.10" --notes "What's new"
+    gh release create v1.11 dist/RaceEngineerSetup.exe --title "Race Engineer 1.11" --notes "What's new"
 
 Every installed app offers that release at its next start. The app checks the download against the SHA-256 that GitHub shows for it.
 

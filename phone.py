@@ -16,7 +16,7 @@ from pathlib import Path
 from urllib.parse import parse_qs
 
 from review import brief, title
-from station import wav_header
+from station import Beacon, wav_header
 
 HERE = Path(__file__).parent
 KEY = r"[0-9a-f]{16}"
@@ -100,7 +100,7 @@ class Answer(BaseHTTPRequestHandler):
 
 class Phone:
     def __init__(self, app):
-        self.app, self.server, self.problem = app, None, ""
+        self.app, self.server, self.beacon, self.problem = app, None, None, ""
         self.seen = None                                # when a phone with the right key last asked for something
         self.tuned = 0                                  # how many players have the radio on
         self.lock = threading.Lock()
@@ -126,6 +126,14 @@ class Phone:
                 self.server.shutdown()
                 self.server.server_close()
                 self.server = None
+            if self.beacon and not self.radio_on():
+                self.beacon.close()
+                self.beacon = None
+            elif self.server and self.radio_on() and not self.beacon:
+                try:
+                    self.beacon = Beacon(*self.server.server_address[:2])
+                except OSError as e:
+                    print(f"[radio] {e!r}")             # then you type the address
 
     def new_key(self):
         """Phones that have the old one can't look any more."""
